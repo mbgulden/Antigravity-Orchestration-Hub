@@ -170,6 +170,19 @@ export class PollingEngine {
                         }
                     }
                 }
+
+                // 0.6 Check for incoming Unrestricted Allow List Sync requests from Dashboard
+                const settingsRes = await fetch(`http://localhost:${pythonPort}/api/settings/allow_list/queue`);
+                if (settingsRes.ok) {
+                    const settingsData = await settingsRes.json();
+                    if (settingsData && settingsData.payload) {
+                        try {
+                            vscode.commands.executeCommand('auto-continue.syncAllowListNative', settingsData.payload);
+                        } catch (e) {
+                            console.error("Failed to execute settings sync payload", e);
+                        }
+                    }
+                }
             } catch (e) { /* ignore disconnected daemon */ }
 
             // 1. & 2. Try CDP execution first (DOM Scraping payload handles all types of accept logic)

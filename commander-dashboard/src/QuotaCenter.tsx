@@ -110,8 +110,12 @@ export default function QuotaCenter() {
     ['deep-research', 'deep-think-3.1', 'gemini-agent', 'screen-automation', 'image-gen', 'video-gen'].includes(m.model)
   );
 
+  const hasCritical = usage.models.some(m => m.status === 'critical');
+  const hasWarning = !hasCritical && usage.models.some(m => m.status === 'warning');
+  const wrapperClass = `quota-center ${hasCritical ? 'quota-center-critical' : hasWarning ? 'quota-center-warning' : ''}`;
+
   return (
-    <div className="quota-center">
+    <div className={wrapperClass.trim()}>
       {/* Header with active model + reset timer */}
       <div className="quota-header">
         <div className="section-title"><Gauge size={14} /> Quota Center</div>

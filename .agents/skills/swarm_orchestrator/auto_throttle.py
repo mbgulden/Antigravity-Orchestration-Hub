@@ -70,18 +70,39 @@ ULTRA_LIMITS: dict[str, dict[str, int]] = {
     },
 }
 
-# Fallback cascade: when one model hits its cap, drop to the next
-MODEL_CASCADE: list[str] = [
+# Default fallbacks if DB returns nothing
+DEFAULT_CASCADE: list[str] = [
     "gemini-3.1-pro",
     "gemini-thinking",
     "gemini-3-flash",
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
 ]
+DEFAULT_WARN_THRESHOLD = 0.85
+DEFAULT_SWITCH_THRESHOLD = 0.95
 
-WARN_THRESHOLD = 0.85  # 85% — emit a warning
-SWITCH_THRESHOLD = 0.95  # 95% — force model switch
+def get_throttle_config() -> dict:
+    """Fetch live dynamic limits from the SQLite database."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    c.execute("SELECT key, value FROM throttle_config")
+    rows = dict(c.fetchall())
+    conn.close()
 
+    try:
+        warn = float(rows.get("warn_threshold", DEFAULT_WARN_THRESHOLD))
+        switch = float(rows.get("switch_threshold", DEFAULT_SWITCH_THRESHOLD))
+        cascade_raw = rows.get("model_cascade", "")
+        cascade = [m.strip() for m in cascade_raw.split(",") if m.strip()]
+        if not cascade:
+            cascade = DEFAULT_CASCADE
+    except:
+        warn = DEFAULT_WARN_THRESHOLD
+        switch = DEFAULT_SWITCH_THRESHOLD
+        cascade = DEFAULT_CASCADE
+
+    return {"warn": warn, "switch": switch, "cascade": cascade}
 
 def init_usage_table() -> None:
     """Create the usage tracking table if it doesn't exist."""
@@ -106,6 +127,18 @@ def init_usage_table() -> None:
         daily_limit INTEGER,
         last_updated TEXT
     )''')
+    c.execute('''CREATE TABLE IF NOT EXISTS throttle_config (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    )''')
+    
+    # Seed default configuration if empty
+    c.execute("SELECT count(*) FROM throttle_config")
+    if c.fetchone()[0] == 0:
+        c.execute("INSERT INTO throttle_config (key, value) VALUES (?, ?)", ("warn_threshold", str(DEFAULT_WARN_THRESHOLD)))
+        c.execute("INSERT INTO throttle_config (key, value) VALUES (?, ?)", ("switch_threshold", str(DEFAULT_SWITCH_THRESHOLD)))
+        c.execute("INSERT INTO throttle_config (key, value) VALUES (?, ?)", ("model_cascade", ",".join(DEFAULT_CASCADE)))
+
     conn.commit()
     conn.close()
 
@@ -148,14 +181,16 @@ def record_usage(model: str, tokens: int = 0) -> dict:
     daily_limit = limit_info["prompts_per_day"]
     pct = current_count / daily_limit if daily_limit > 0 else 0.0
 
+    cfg = get_throttle_config()
+
     return {
         "model": model,
         "count": current_count,
         "tokens_used": current_tokens,
         "daily_limit": daily_limit,
         "percentage": round(pct * 100, 1),
-        "should_warn": pct >= WARN_THRESHOLD,
-        "should_switch": pct >= SWITCH_THRESHOLD,
+        "should_warn": pct >= cfg["warn"],
+        "should_switch": pct >= cfg["switch"],
     }
 
 
@@ -194,10 +229,11 @@ def get_all_usage() -> list[dict]:
 
 def get_next_model(current: str) -> Optional[str]:
     """Get the next model in the fallback cascade."""
+    cascade = get_throttle_config()["cascade"]
     try:
-        idx = MODEL_CASCADE.index(current)
-        if idx + 1 < len(MODEL_CASCADE):
-            return MODEL_CASCADE[idx + 1]
+        idx = cascade.index(current)
+        if idx + 1 < len(cascade):
+            return cascade[idx + 1]
     except ValueError:
         pass
     return None

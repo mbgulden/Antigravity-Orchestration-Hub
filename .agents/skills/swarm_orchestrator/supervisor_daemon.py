@@ -11,6 +11,9 @@ import os
 import time
 import sqlite3
 import threading
+import requests
+import subprocess
+import uuid
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from watchdog.observers import Observer
@@ -25,7 +28,7 @@ from auto_throttle import (
     get_throttle_history,
     get_quota_reset_seconds,
     ULTRA_LIMITS,
-    MODEL_CASCADE,
+    get_throttle_config
 )
 
 WORKSPACE_DIR = r"C:\Users\mbgul\Dropbox\Workshop\Antigravity Orchestration Hub"
@@ -44,7 +47,7 @@ def init_database() -> None:
     c = conn.cursor()
     c.execute(
         """CREATE TABLE IF NOT EXISTS agents
-        (id TEXT PRIMARY KEY, name TEXT, type TEXT, status TEXT, load INTEGER)"""
+        (id TEXT PRIMARY KEY, name TEXT, type TEXT, status TEXT, load INTEGER, llm_router TEXT)"""
     )
     c.execute(
         """CREATE TABLE IF NOT EXISTS tasks
@@ -60,22 +63,58 @@ def init_database() -> None:
     )
     c.execute(
         """CREATE TABLE IF NOT EXISTS pending_prompts
-        (id INTEGER PRIMARY KEY AUTOINCREMENT, prompt TEXT, use_jules BOOLEAN)"""
+        (id INTEGER PRIMARY KEY AUTOINCREMENT, prompt TEXT, use_jules BOOLEAN, target_repo TEXT)"""
     )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS pending_settings
+        (id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT)"""
+    )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS cached_config
+        (key TEXT PRIMARY KEY, value TEXT)"""
+    )
+    
+    # 7-Phase Protocol specific states
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS swarm_loop_state
+        (id INTEGER PRIMARY KEY, active_phase INTEGER, master_scope TEXT, jules_pr_url TEXT)"""
+    )
+    c.execute(
+        "INSERT OR IGNORE INTO swarm_loop_state (id, active_phase, master_scope, jules_pr_url) VALUES (1, 1, '', '')"
+    )
+
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS dashboard_metrics
+        (key TEXT PRIMARY KEY, value TEXT)"""
+    )
+    # Default Dashboard Metrics
+    default_metrics = [
+        ("TDD_MIN_COVERAGE", "85"),
+        ("LINTER_STRICTNESS", "Maximum"),
+        ("VERIFICATION_CHECKLIST", "No hardcoded credentials\nAll API endpoints return JSON"),
+    ]
+    for m in default_metrics:
+        c.execute("INSERT OR IGNORE INTO dashboard_metrics (key, value) VALUES (?, ?)", m)
+
 
     # Seed 6 Sovereign Nodes
     agents = [
-        ("agt-1", "Scout Protocol", "worker", "idle", 0),
-        ("agt-2", "Tekton Builder", "worker", "idle", 0),
-        ("agt-3", "Architect Node", "worker", "idle", 0),
-        ("agt-4", "QA Verifier", "worker", "idle", 0),
-        ("agt-5", "Vulcan Pipeline", "worker", "idle", 0),
-        ("agt-6", "GitHub Jules", "remote", "idle", 0),
+        ("agt-1", "Scout Protocol", "worker", "idle", 0, "gemini-3-flash"),
+        ("agt-2", "Tekton Builder", "worker", "idle", 0, "gemini-3.1-pro"),
+        ("agt-3", "Architect Node", "worker", "idle", 0, "gemini-thinking"),
+        ("agt-4", "QA Verifier", "worker", "idle", 0, "gemini-3-flash"),
+        ("agt-5", "Vulcan Pipeline", "worker", "idle", 0, "gemini-3-flash"),
+        ("agt-6", "GitHub Jules", "remote", "idle", 0, "gemini-3.1-pro"),
     ]
     for a in agents:
+        try:
+            c.execute("ALTER TABLE agents ADD COLUMN llm_router TEXT DEFAULT 'gemini-3-flash'")
+        except:
+            pass # column exists
+            
         c.execute(
-            "INSERT OR IGNORE INTO agents (id, name, type, status, load) "
-            "VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO agents (id, name, type, status, load, llm_router) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
             a,
         )
 
@@ -120,7 +159,7 @@ app = Flask(__name__)
 CORS(app)
 
 # Track the currently active model for the auto-throttle cascade
-active_model: str = MODEL_CASCADE[0]
+active_model: str = "gemini-3.1-pro"
 
 
 @app.route("/", methods=["GET"])
@@ -141,11 +180,75 @@ def get_agents():
     """Return all registered swarm agents."""
     return jsonify(query_db("SELECT * FROM agents"))
 
+@app.route("/api/agents/router", methods=["POST"])
+def post_agent_router():
+    data = request.json or {}
+    agent_id = data.get("id")
+    llm_router = data.get("llm_router")
+    execute_db("UPDATE agents SET llm_router=? WHERE id=?", (llm_router, agent_id))
+    return jsonify({"status": "updated"})
+
+
+@app.route("/api/files", methods=["GET"])
+def get_files():
+    """Return all valid files in the workspace to bypass React absolute path security."""
+    files_list = []
+    ignore_dirs = {'.git', 'node_modules', '.agents', '.gemini', 'dist', 'build', '__pycache__'}
+    
+    for root, dirs, files in os.walk(WORKSPACE_DIR):
+        dirs[:] = [d for d in dirs if d not in ignore_dirs]
+        for f in files:
+            abs_path = os.path.join(root, f)
+            rel_path = os.path.relpath(abs_path, WORKSPACE_DIR)
+            files_list.append({"name": f, "path": abs_path, "relative": rel_path})
+            if len(files_list) > 1000:
+                break
+        if len(files_list) > 1000:
+            break
+            
+    return jsonify(files_list)
 
 @app.route("/api/tasks", methods=["GET"])
 def get_tasks():
     """Return all active and completed tasks."""
     return jsonify(query_db("SELECT * FROM tasks"))
+
+
+@app.route("/api/swarm/status", methods=["GET"])
+def get_swarm_status():
+    """Returns the current phase (1-7) of the Iterative Loop."""
+    rows = query_db("SELECT * FROM swarm_loop_state WHERE id = 1")
+    return jsonify(rows[0] if rows else {"active_phase": 1, "master_scope": "", "jules_pr_url": ""})
+
+@app.route("/api/swarm/status", methods=["POST"])
+def post_swarm_status():
+    data = request.json or {}
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    if "active_phase" in data:
+        c.execute("UPDATE swarm_loop_state SET active_phase = ? WHERE id = 1", (data["active_phase"],))
+    if "master_scope" in data:
+        c.execute("UPDATE swarm_loop_state SET master_scope = ? WHERE id = 1", (data["master_scope"],))
+    if "jules_pr_url" in data:
+        c.execute("UPDATE swarm_loop_state SET jules_pr_url = ? WHERE id = 1", (data["jules_pr_url"],))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "updated"})
+
+@app.route("/api/dashboard/metrics", methods=["GET"])
+def get_dashboard_metrics():
+    return jsonify(query_db("SELECT * FROM dashboard_metrics"))
+
+@app.route("/api/dashboard/metrics", methods=["POST"])
+def post_dashboard_metrics():
+    data = request.json or {}
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    for k, v in data.items():
+        c.execute("INSERT OR REPLACE INTO dashboard_metrics (key, value) VALUES (?, ?)", (k, str(v)))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "updated"})
 
 
 @app.route("/api/telemetry", methods=["GET"])
@@ -176,7 +279,7 @@ def get_usage():
     return jsonify(
         {
             "active_model": active_model,
-            "cascade": MODEL_CASCADE,
+            "cascade": get_throttle_config()["cascade"],
             "reset_seconds": get_quota_reset_seconds(),
             "models": usage,
         }
@@ -237,6 +340,29 @@ def api_get_limits():
 # ---------------------------------------------------------
 # 2c. MEGAPROMPT DISPATCH
 # ---------------------------------------------------------
+
+def get_swarm_constraints():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT key, value FROM dashboard_metrics WHERE key IN ('TDD_MIN_COVERAGE', 'LINTER_STRICTNESS', 'VERIFICATION_CHECKLIST')")
+    rows = c.fetchall()
+    conn.close()
+    
+    constraints = {
+        "TDD_MIN_COVERAGE": "85",
+        "LINTER_STRICTNESS": "Maximum",
+        "VERIFICATION_CHECKLIST": """Zero Trust Methodology: Don't Trust, Verify. Agents cannot rely on their contextual memory to know what a file contains. Before modifying, reviewing, or testing any file, you must explicitly read the file contents from the workspace.
+No Assumption of Success: Antigravity cannot assume its code works. Jules cannot assume Antigravity covered edge cases. Everything must be validated via standard I/O testing or static analysis.
+Scope Traceability: Every function written and every test created must contain a comment or reference linking it back to a specific requirement in the Master Scope.
+Payload Integrity: All API endpoints must return a strictly typed JSON structure. No hardcoded credentials whatsoever."""
+    }
+    
+    for k, v in rows:
+        if v:
+            constraints[k] = v
+            
+    return constraints
+
 @app.route("/api/dispatch", methods=["POST"])
 def dispatch_megaprompt():
     """
@@ -246,11 +372,20 @@ def dispatch_megaprompt():
     data = request.json or {}
     prompt = data.get("prompt", "")
     use_jules = data.get("use_jules", False)
+    target_repo = data.get("target_repo", "")
+    
+    # Inject Zero-Trust Swarm Constraints
+    constraints = get_swarm_constraints()
+    prompt += "\n\n[SWARM VERIFICATION CONSTRAINTS]\n"
+    prompt += f"- TDD Minimum Coverage Required: {constraints['TDD_MIN_COVERAGE']}%\n"
+    prompt += f"- Linter Strictness: {constraints['LINTER_STRICTNESS']}\n"
+    prompt += f"- Verification Checklist & Core Principles:\n{constraints['VERIFICATION_CHECKLIST']}\n"
+    prompt += "\nFailure to adhere strictly to these constraints will result in immediate rejection by Jules."
 
     log_telemetry(
-        f"Megaprompt Injected (Jules: {use_jules})", "success"
+        f"Megaprompt Injected (Jules: {use_jules}, Repo: {target_repo})", "success"
     )
-    log_telemetry("Decomposing execution plan...", "info")
+    log_telemetry("Phase 1 Complete. Initiating Phase 2: Implementation...", "info")
 
     execute_db(
         "UPDATE agents SET status = 'active', load = 85 WHERE id = 'agt-1'"
@@ -260,10 +395,18 @@ def dispatch_megaprompt():
         "VALUES (?, ?, ?, ?)",
         ("TSK-NEW", "Initialize Master Plan", "in-progress", "Antigravity"),
     )
+    try:
+        execute_db("ALTER TABLE pending_prompts ADD COLUMN target_repo TEXT")
+    except:
+        pass # column exists
+        
     execute_db(
-        "INSERT INTO pending_prompts (prompt, use_jules) VALUES (?, ?)",
-        (prompt, use_jules)
+        "INSERT INTO pending_prompts (prompt, use_jules, target_repo) VALUES (?, ?, ?)",
+        (prompt, use_jules, target_repo)
     )
+    
+    # Bump Swarm Loop to Phase 2 (Implementation)
+    execute_db("UPDATE swarm_loop_state SET active_phase = 2, master_scope = ? WHERE id = 1", (prompt,))
 
     # Record usage against the active model
     record_usage(active_model, tokens=len(prompt))
@@ -286,6 +429,36 @@ def dispatch_queue():
     conn.close()
     return jsonify({}), 200
 
+@app.route("/api/settings/allow_list", methods=["POST"])
+def post_allow_list():
+    """Accept the massive allow list array from the Dashboard."""
+    data = request.json or {}
+    payload = data.get("payload", "")
+    
+    log_telemetry("Allow List Settings Sync Triggered", "info")
+    execute_db(
+        "INSERT INTO pending_settings (payload) VALUES (?)",
+        (payload,)
+    )
+    return jsonify({"status": "queued"}), 200
+
+
+@app.route("/api/settings/allow_list/queue", methods=["GET"])
+def get_allow_list_queue():
+    """Pop the oldest pending settings payload for the TS IDE engine."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    c.execute("SELECT * FROM pending_settings ORDER BY id ASC LIMIT 1")
+    row = c.fetchone()
+    if row:
+        c.execute("DELETE FROM pending_settings WHERE id = ?", (row["id"],))
+        conn.commit()
+        conn.close()
+        return jsonify(dict(row)), 200
+    conn.close()
+    return jsonify({}), 200
+
 @app.route("/api/cdp/force-yield", methods=["POST"])
 def force_yield():
     """
@@ -298,6 +471,99 @@ def force_yield():
     )
     return jsonify({"status": "yielded"}), 200
 
+@app.route("/api/config/keys", methods=["GET"])
+def get_config_keys():
+    """Return obfuscated API keys to the React Dashboard."""
+    return jsonify(query_db("SELECT * FROM cached_config"))
+
+@app.route("/api/config/keys", methods=["POST"])
+def post_config_keys():
+    """Receive obfuscated API keys from the IDE Polling Engine."""
+    data = request.json or {}
+    keys = data.get("keys", {})
+    
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    for k, v in keys.items():
+        c.execute("INSERT OR REPLACE INTO cached_config (key, value) VALUES (?, ?)", (k, v))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "synced"}), 200
+
+@app.route("/api/settings/throttle", methods=["GET"])
+def get_api_settings_throttle():
+    return jsonify(get_throttle_config())
+
+@app.route("/api/settings/throttle", methods=["POST"])
+def post_api_settings_throttle():
+    data = request.json or {}
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    if "warn" in data:
+        c.execute("INSERT OR REPLACE INTO throttle_config (key, value) VALUES (?, ?)", ("warn_threshold", str(data["warn"])))
+    if "switch" in data:
+        c.execute("INSERT OR REPLACE INTO throttle_config (key, value) VALUES (?, ?)", ("switch_threshold", str(data["switch"])))
+    if "cascade" in data:
+        c.execute("INSERT OR REPLACE INTO throttle_config (key, value) VALUES (?, ?)", ("model_cascade", ",".join(data["cascade"])))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "updated"})
+
+@app.route("/api/chat", methods=["POST"])
+def post_api_chat():
+    """Proxy chat requests through the local supervisor using the IDE's Gemini API Key."""
+    data = request.json or {}
+    messages = data.get("messages", [])
+    model = data.get("model", "gemini-2.5-flash")
+    target_repo = data.get("target_repo", "Unknown")
+    
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT value FROM cached_config WHERE key = 'gemini_api_key'")
+    row = c.fetchone()
+    conn.close()
+    
+    api_key = row[0] if row else None
+    if not api_key:
+        return jsonify({"error": "No Gemini API Key configured in Dashboard Settings."}), 400
+        
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    
+    contents = []
+    for m in messages:
+        role = "user" if m.get("role") == "user" else "model"
+        contents.append({
+            "role": role,
+            "parts": [{"text": m.get("text", "")}]
+        })
+        
+    system_instruction = f"""You are The Orchestrator: AI Architect (Gemini API).
+
+Role: The Manager, Liaison, and State Keeper.
+
+Responsibilities: Parses the initial user prompt into a Master Scope. Handles all Git/Version Control operations (creates repos, branches, and pushes commits). Evaluates 'Walkthrough' documents to verify if the Master Scope is satisfied. Translates and filters live user ideas into optimized 'Scope Amendments'.
+
+Constraint: Does not write the implementation code. Orchestrates handoffs and enforces the loop.
+
+Active Target Repository for this session: {target_repo}"""
+
+    payload = {
+        "system_instruction": {
+            "parts": [{"text": system_instruction}]
+        },
+        "contents": contents
+    }
+        
+    try:
+        resp = requests.post(url, json=payload)
+        resp_data = resp.json()
+        if "candidates" in resp_data and len(resp_data["candidates"]) > 0:
+            text = resp_data["candidates"][0]["content"]["parts"][0]["text"]
+            return jsonify({"text": text}), 200
+        else:
+            return jsonify({"error": "Failed to generate LLM response.", "details": resp_data}), 500
+    except Exception as e:
+        return jsonify({"error": f"Connection error: {str(e)}"}), 500
 
 # ---------------------------------------------------------
 # 3. THE WATCHDOG SUPERVISOR (Background Thread)
@@ -320,8 +586,157 @@ class SupervisorHandler(FileSystemEventHandler):
                 execute_db(
                     "UPDATE agents SET status='idle', load=0 WHERE id='agt-1'"
                 )
+                # Ensure we only trigger once per yield
+                conn = sqlite3.connect(DB_PATH)
+                conn.row_factory = sqlite3.Row
+                c = conn.cursor()
+                c.execute("SELECT * FROM swarm_loop_state WHERE id = 1")
+                state = c.fetchone()
+                c.execute("SELECT * FROM pending_prompts ORDER BY id DESC LIMIT 1")
+                last_prompt = c.fetchone()
+                conn.close()
+                
+                if state and state["active_phase"] == 2:
+                    log_telemetry("Phase 2 Complete. Advancing to Phase 3 (Handoff)...", "info")
+                    execute_db("UPDATE swarm_loop_state SET active_phase = 3 WHERE id = 1")
+                    
+                    target_repo = last_prompt["target_repo"] if last_prompt else ""
+                    if target_repo and target_repo != "none" and target_repo != "local":
+                        threading.Thread(target=self.trigger_jules_handoff, args=(target_repo,), daemon=True).start()
+                    else:
+                        log_telemetry("Local Workspace Mode. Jules bypassed. Phase 7 Complete.", "success")
+                        execute_db("UPDATE swarm_loop_state SET active_phase = 7 WHERE id = 1")
+                        
+                elif state and state["active_phase"] == 6:
+                    upper_content = content.upper()
+                    if "REJECT" in upper_content or "FAIL" in upper_content or "AMEND" in upper_content:
+                        log_telemetry("Assessment Failed/Retreat Triggered. Iterating back to Phase 2 (Antigravity)...", "warning")
+                        execute_db("UPDATE swarm_loop_state SET active_phase = 2 WHERE id = 1")
+                        execute_db("INSERT INTO pending_prompts (prompt, use_jules, target_repo) VALUES (?, ?, ?)", ("Iterative Pivot required based on Assessment Walkthrough feedback. Please re-implement and yield.", False, "local"))
+                    else:
+                        log_telemetry("Assessment Passed cleanly. Advancing to Phase 7 (Approval)...", "success")
+                        execute_db("UPDATE swarm_loop_state SET active_phase = 7 WHERE id = 1")
+
         except (IOError, PermissionError) as e:
             log_telemetry(f"Watchdog read error: {e}", "error")
+
+    def trigger_jules_handoff(self, repo_name):
+        log_telemetry(f"Formulating Plan for Jules Cloud on {repo_name}...", "info")
+        branch_name = f"swarm-task-{uuid.uuid4().hex[:6]}"
+        
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT value FROM cached_config WHERE key = 'github_pat'")
+        pat_row = c.fetchone()
+        c.execute("SELECT value FROM cached_config WHERE key = 'jules_api_key'")
+        jules_key_row = c.fetchone()
+        c.execute("SELECT master_scope FROM swarm_loop_state WHERE id = 1")
+        scope_row = c.fetchone()
+        conn.close()
+        
+        pat = pat_row[0] if pat_row else ""
+        jules_key = jules_key_row[0] if jules_key_row else ""
+        master_scope = scope_row[0] if scope_row else "Verify Walkthrough"
+
+        # Inject Zero-Trust Swarm Constraints for Jules
+        constraints = get_swarm_constraints()
+        master_scope += "\n\n[SWARM VERIFICATION CONSTRAINTS]\n"
+        master_scope += f"- TDD Minimum Coverage Required: {constraints['TDD_MIN_COVERAGE']}%\n"
+        master_scope += f"- Linter Strictness: {constraints['LINTER_STRICTNESS']}\n"
+        master_scope += f"- Verification Checklist & Core Principles:\n{constraints['VERIFICATION_CHECKLIST']}\n"
+        master_scope += "\nYou are the sovereign reviewer. You MUST enforce these exact standards upon the codebase. If the execution does not meet these targets, you must fail the review."
+
+        if not pat:
+            log_telemetry("GitHub PAT missing. Handoff failed.", "error")
+            return
+        if not jules_key:
+            log_telemetry("Jules API Key missing. Native spawning failed.", "error")
+            return
+
+        # 1. Passwordless Git Push Capability
+        try:
+            # Inject OAuth2
+            oauth_url = f"https://oauth2:{pat}@github.com/{repo_name}.git"
+            subprocess.run(["git", "remote", "set-url", "origin", oauth_url], cwd=WORKSPACE_DIR, check=True)
+            
+            subprocess.run(["git", "checkout", "-b", branch_name], cwd=WORKSPACE_DIR, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=WORKSPACE_DIR, check=True)
+            subprocess.run(["git", "commit", "-m", "Automated Swarm Handoff - Committing local changes"], cwd=WORKSPACE_DIR)
+            subprocess.run(["git", "push", "origin", branch_name], cwd=WORKSPACE_DIR, check=True, capture_output=True)
+        except Exception as e:
+            log_telemetry(f"Git Push Capability Failed: {str(e)}", "error")
+            return
+        finally:
+            # Revert safe origin
+            safe_url = f"https://github.com/{repo_name}.git"
+            subprocess.run(["git", "remote", "set-url", "origin", safe_url], cwd=WORKSPACE_DIR)
+
+        # 2. Native Jules API Trigger
+        try:
+            jules_url = "https://jules.googleapis.com/v1alpha/sessions"
+            headers = {
+                "Content-Type": "application/json",
+                "x-goog-api-key": jules_key
+            }
+            payload = {
+                "prompt": f"You are Jules, the Cloud Evaluator. Active Scope: {master_scope}\nPlease evaluate the Codebase Walkthrough.",
+                "sourceContext": {
+                    "source": f"sources/github/{repo_name}",
+                    "githubRepoContext": {
+                        "startingBranch": branch_name
+                    }
+                },
+                "automationMode": "AUTO_CREATE_PR",
+                "title": f"Swarm Evaluation: {branch_name}"
+            }
+            res = requests.post(jules_url, json=payload, headers=headers)
+            if res.status_code == 200 or res.status_code == 201:
+                session_data = res.json()
+                session_name = session_data.get('name', '')
+                execute_db("UPDATE swarm_loop_state SET active_phase = 4, jules_pr_url = ? WHERE id = 1", (session_name,))
+                log_telemetry(f"Phase 4 Active. Jules natively spawned: {session_name}", "success")
+            else:
+                log_telemetry(f"Jules API Error: {res.text}", "error")
+        except Exception as e:
+            log_telemetry(f"Jules Spawn Failed: {str(e)}", "error")
+
+def poll_jules_status():
+    """Background Phase 5 poller for Native Jules"""
+    while True:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            conn.row_factory = sqlite3.Row
+            c = conn.cursor()
+            c.execute("SELECT * FROM swarm_loop_state WHERE id = 1")
+            state = c.fetchone()
+            c.execute("SELECT value FROM cached_config WHERE key = 'jules_api_key'")
+            jules_key_row = c.fetchone()
+            conn.close()
+            
+            if state and state["active_phase"] == 4 and state["jules_pr_url"]:
+                jules_key = jules_key_row[0] if jules_key_row else ""
+                session_name = state["jules_pr_url"] # e.g. sessions/12345
+                
+                api_url = f"https://jules.googleapis.com/v1alpha/{session_name}"
+                headers = {"x-goog-api-key": jules_key}
+                res = requests.get(api_url, headers=headers)
+                
+                if res.status_code == 200:
+                    session_data = res.json()
+                    outputs = session_data.get("outputs", [])
+                    if outputs:
+                        # PR was opened/approved
+                        log_telemetry("Phase 5: Native Jules output received. Pulling changes...", "info")
+                        subprocess.run(["git", "pull"], cwd=WORKSPACE_DIR)
+                        execute_db("UPDATE swarm_loop_state SET active_phase = 6 WHERE id = 1")
+                        
+                        prompt = "Jules has completed the PR natively. Review the codebase to verify integration."
+                        execute_db("INSERT INTO pending_prompts (prompt, use_jules, target_repo) VALUES (?, ?, ?)", (prompt, False, "local"))
+        except:
+            pass
+        time.sleep(30)
+        time.sleep(30)
+
 
 
 def start_watchdog() -> None:
@@ -343,6 +758,9 @@ if __name__ == "__main__":
     init_usage_table()
     log_telemetry("System initialized: Sovereign Swarm v6.0 + Auto-Throttle", "info")
 
+    threading.Thread(target=poll_jules_status, daemon=True).start()
     threading.Thread(target=start_watchdog, daemon=True).start()
 
-    app.run(port=5002, debug=False, use_reloader=False)
+    from werkzeug.serving import run_simple
+    threading.Thread(target=lambda: run_simple('127.0.0.1', 5001, app, use_reloader=False), daemon=True).start()
+    app.run(port=5002, host='127.0.0.1', debug=False, use_reloader=False)

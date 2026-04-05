@@ -34,6 +34,7 @@ import { registerSpawnSwarmCommand } from './commands/SpawnSwarmCommand';
 import { registerEnableCDPCommand } from './commands/EnableCDPCommand';
 import { registerCreateShortcutCommand } from './commands/CreateShortcutCommand';
 import { registerRAMFlushCommand } from './commands/RAMFlushCommand';
+import { registerSyncAllowListCommand } from './commands/SyncAllowListCommand';
 
 /**
  * Extension entry point.
@@ -241,6 +242,7 @@ export function activate(context: vscode.ExtensionContext) {
     const enableCDPCommand = registerEnableCDPCommand(context, cdpHandler);
     const createShortcutCommand = registerCreateShortcutCommand();
     const ramFlushCommand = registerRAMFlushCommand(context);
+    const syncAllowListCommand = registerSyncAllowListCommand(context);
     
     // Orchestration Hub URL Opener
     const openOrchestrationHubCommand = vscode.commands.registerCommand('auto-continue.openOrchestrationHub', () => {
@@ -258,6 +260,7 @@ export function activate(context: vscode.ExtensionContext) {
         enableCDPCommand,
         createShortcutCommand,
         ramFlushCommand,
+        syncAllowListCommand,
         openOrchestrationHubCommand,
         statusBar,
         contextTracker,
@@ -282,6 +285,48 @@ export function activate(context: vscode.ExtensionContext) {
             watchdog.start();
             systemOptimizer.start();
         }
+
+        // --- Push Secure Config to Supervisor DB on load & changes ---
+        const pushSettingsToSupervisor = async () => {
+            try {
+                const autoContinueConfig = vscode.workspace.getConfiguration('autoContinue');
+                const clineConfig = vscode.workspace.getConfiguration('cline');
+                
+                const rawGemini = autoContinueConfig.get<string>('geminiApiKey', '');
+                const rawCline = clineConfig.get<string>('apiKey', '');
+                
+                const maskKey = (key: string) => {
+                    if (!key || key.length < 8) return 'Not Configured';
+                    return key.substring(0, 7) + '•'.repeat(15) + key.substring(key.length - 4);
+                };
+
+                const payload = {
+                    keys: {
+                        'autoContinue.geminiApiKey': maskKey(rawGemini),
+                        'cline.apiKey': maskKey(rawCline)
+                    }
+                };
+
+                const isDev = context.extensionMode === vscode.ExtensionMode.Development;
+                const pythonPort = isDev ? 5002 : 5001;
+                
+                fetch(`http://localhost:${pythonPort}/api/config/keys`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                }).catch(() => {}); // ignore supervisor connection drops quietly
+            } catch(e) {}
+        };
+        
+        pushSettingsToSupervisor();
+        context.subscriptions.push(
+            vscode.workspace.onDidChangeConfiguration(e => {
+                if (e.affectsConfiguration('autoContinue.geminiApiKey') || e.affectsConfiguration('cline.apiKey')) {
+                    pushSettingsToSupervisor();
+                }
+            })
+        );
+        // -------------------------------------------------------------
 
         // Set up a background timer for Continuous Sync (every 5 minutes)
         if (tosAgreed) {
