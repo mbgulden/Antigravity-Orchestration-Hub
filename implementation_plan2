@@ -1,0 +1,35 @@
+# Phase 2.6 Implementation Plan: Deep Resiliency Refactoring
+
+Based on my analysis of the `Antigravity Extensions Reference Encyclopedia` (`02-CDP-Integration` and `03-DOM-Selectors-and-Webviews`) and the `antigravity-auto-accept-master` codebase, it is clear that standard DOM manipulation fails in Antigravity due to isolated Shadow DOMs and transparent IDE overlays. 
+
+I have fully mapped the Agent Panel logic into the `.agents/knowledge/dom_map/chat_panel.md` and created an architectural analysis inside `report4_agent_panel_dom_map.md`.
+
+## User Review Required
+> [!CAUTION]
+> This phase will completely replace the basic synthetic keyboard events (`Alt+Enter` and `.click()`) throughout our Swarm Orchestrator with physical mouse emulation sequences targeting absolute coordinates (`PointerEvent`), exactly as documented in the Encyclopedia. Please review the proposed injection changes below.
+
+---
+
+## Proposed Changes
+
+### [MODIFY] `src/engine/HandoffProtocol.ts`
+- **Shadow Piercing:** Build an underlying utility that recursively walks the DOM looking for nested `#shadow-root` containers to properly target the deeply buried "New Chat" and "Textarea" elements.
+- **Physical Clicking Integration:** Inject the `simulateResilientClick` function (using pointer coordinates and temporary overlay disabling) and apply it to the Submit and Attach buttons.
+
+### [MODIFY] `src/engine/inject/modules/ClickingEngine.ts`
+- **Stall Indicators:** Inject the two specific stalling nodes you highlighted (`"Run command?"` and `"Waiting..."`) into the system's active detection arrays.
+- **Target Button Redundancy:** Expand the polling loop to find and use `simulateResilientClick` on every `[data-testid="run-in-terminal"]`, `runalt`, and `Run command?` module across all Shadow DOM layers.
+
+### [NEW] `src/engine/inject/scripts/PointerEventUtils.ts`
+- Separate the specific logic from `03-DOM-Selectors-and-Webviews.md` into an exported helper that `ClickingEngine` and `HandoffProtocol` inject simultaneously to keep payloads clean.
+
+---
+
+## Verification Plan
+
+### Automated Tests
+- Run `dom_auditor.py` to ensure the overarching UI remains stable.
+- Build the `npm run package` vsix and test it against the actual Antigravity Webview on an active port (dynamic polling).
+
+### Manual Verification
+- You will need to trigger an AI Handoff cycle that drops a terminal `Run` request into the window to verify the bot physically presses it via CDP `PointerEvent`.

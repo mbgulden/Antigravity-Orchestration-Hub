@@ -73,7 +73,7 @@ export function activate(context: vscode.ExtensionContext) {
     const swarmOrchestrator = new SwarmOrchestrator(handoffProtocol, contractManager, lockManager, boltOnRegistry, budgetManager, zeroTrustValidator);
 
     // Provide initial UI state for CDP
-    cdpHandler.isCDPAvailable().then(isActive => statusBar.setCdpStatus(isActive));
+    cdpHandler.checkCDPStatus().then(status => statusBar.setCdpStatus(status.active, status.multipleWindows));
 
     // Recovery Protocol for Stuck Agents
     const handleRecovery = async () => {
@@ -388,8 +388,11 @@ objShell.Run "cmd /c cd /d ""${workspaceDir}\\commander-dashboard"" && npm run d
 
             // Automatic 5-minute CDP Activity Check
             setInterval(async () => {
-                const isActive = await cdpHandler.isCDPAvailable();
-                if (isActive) {
+                const status = await cdpHandler.checkCDPStatus();
+                statusBar.setCdpStatus(status.active, status.multipleWindows);
+                if (status.multipleWindows) {
+                    vscode.window.showErrorMessage("Antigravity Diagnostic: Multiple VS Code windows detected! CDP Swarm automation requires exactly ONE window. Please restart.");
+                } else if (status.active) {
                     vscode.window.showInformationMessage("Antigravity Diagnostic: CDP-based DOM Scraping is Active and Connected.");
                 } else {
                     vscode.window.showWarningMessage("Antigravity Diagnostic: CDP is currently NOT active. Ensure you opened Antigravity with the `--remote-debugging-port=9000` flag.");

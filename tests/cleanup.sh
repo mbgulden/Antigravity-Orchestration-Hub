@@ -1,0 +1,1 @@
+rm .antigravity/contracts/2026-04-06T03-57-53-586Z-434.json

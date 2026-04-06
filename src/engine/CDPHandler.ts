@@ -46,9 +46,9 @@ export class CDPHandler {
     }
 
     /**
-     * Checks if CDP is reachable
+     * Checks if CDP is reachable and detects if multiple windows are open
      */
-    public async isCDPAvailable(): Promise<boolean> {
+    public async checkCDPStatus(): Promise<{active: boolean, multipleWindows: boolean}> {
         const hosts = ['127.0.0.1', 'localhost', '::1'];
         const standardPorts = [9000, 9222, 9229, 5858];
         const portCandidates = new Set<number>([...standardPorts]);
@@ -58,11 +58,22 @@ export class CDPHandler {
             for (const host of hosts) {
                 try {
                     const pages = await this._getPages(port, host);
-                    if (pages.length > 0) return true;
+                    if (pages.length > 0) {
+                        const mainWindowCount = pages.filter(p => p.type === 'page' && p.url && p.url.includes('workbench.html')).length;
+                        return { active: true, multipleWindows: mainWindowCount > 1 };
+                    }
                 } catch (e) { }
             }
         }
-        return false;
+        return { active: false, multipleWindows: false };
+    }
+
+    /**
+     * Legacy wrapper
+     */
+    public async isCDPAvailable(): Promise<boolean> {
+        const status = await this.checkCDPStatus();
+        return status.active;
     }
 
     /**
