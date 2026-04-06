@@ -2,17 +2,17 @@ import { useState, useEffect, useRef } from 'react';
 import { Terminal, Send, Paperclip, X, UserCheck } from 'lucide-react';
 import type { AgentRecord } from '../App';
 
-interface MegaStreamProps {
-  thoughtStream: string;
-  onDispatchAction: (targetAgent: string, message: string, files?: {name: string, dataURL: string, type: string}[]) => Promise<void>;
-  agents: AgentRecord[];
-}
-
-interface AttachedFile {
+interface Attachment {
   name: string;
   dataURL: string;
   type: string;
   size: number;
+}
+
+interface MegaStreamProps {
+  thoughtStream: string;
+  onDispatchAction: (targetAgent: string, msg: string, attachedFiles?: Attachment[]) => Promise<void>;
+  agents: AgentRecord[];
 }
 
 export function MegaStream({ thoughtStream, onDispatchAction, agents }: MegaStreamProps) {
@@ -22,7 +22,19 @@ export function MegaStream({ thoughtStream, onDispatchAction, agents }: MegaStre
   
   // State for Agent target routing
   const [activeTargets, setActiveTargets] = useState<string[]>(['global']);
-  const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
+  const [attachedFiles, setAttachedFiles] = useState<Attachment[]>([]);
+
+  const formatThoughtStream = (stream: string) => {
+    if (!stream) return [];
+    const limit = stream.length > 5000 ? stream.slice(-5000) : stream;
+    const parts = limit.split(/(\[.*?\])/g);
+    return parts.map((part, i) => {
+        if (part.startsWith('[') && part.endsWith(']')) {
+            return <span key={i} style={{ color: 'var(--accent-primary)', fontWeight: 'bold' }}>{part}</span>;
+        }
+        return <span key={i}>{part}</span>;
+    });
+  };
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -101,7 +113,7 @@ export function MegaStream({ thoughtStream, onDispatchAction, agents }: MegaStre
         whiteSpace: 'pre-wrap',
         boxShadow: 'inset 0 0 30px rgba(0,0,0,0.8)'
       }}>
-        {thoughtStream || "// The void awaits your command..."}
+        {thoughtStream === "" ? "// The void awaits your command..." : formatThoughtStream(thoughtStream)}
         <div ref={endRef} />
       </div>
 
