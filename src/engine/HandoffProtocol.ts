@@ -109,7 +109,7 @@ export class HandoffProtocol {
             // Trigger the auto-git snapshot BEFORE the agent blows away the context
             await this.captureGitSnapshot(rootPath, timestampIdentifier);
 
-            const overridePrompt = `[SYSTEM NOTE] You are approaching your context window limit and a graceful handoff has been initiated. Please wrap up your current step. You must summarize all completed work, your current state, remaining tasks, and required file paths. YOU MUST SAVE THIS SUMMARY using your file-writing tools to a new file named \`${uniqueFilename}\` in the root of the workspace. Do not output the summary in chat, save it to the file.`;
+            const overridePrompt = `[SYSTEM NOTE] You are approaching your context window limit and a graceful handoff has been initiated. Please wrap up your current step. You must summarize all completed work, your current state, remaining tasks, and required file paths. YOU MUST SAVE THIS SUMMARY using your file-writing tools to a new file named \`${uniqueFilename}\` in the root of the workspace. When you are finished, you MUST execute the command: curl.exe -X POST http://localhost:5001/api/cdp/force-yield -H "Content-Type: application/json" -d "{\\"status\\":\\"success\\"}"`;
 
             // Non-blocking Toast instead of {modal:true}
             vscode.window.showInformationMessage("Auto-Continue Handoff Initiated. Please wait for the AI to summarize its state...");
@@ -121,15 +121,55 @@ export class HandoffProtocol {
             if (this._cdpHandler) {
                 const injectScript = `
                     (function() {
-                        const textarea = document.querySelector('textarea');
+                        const textarea = document.querySelector('.chat-view textarea, .monaco-pane-view textarea, textarea');
                         if (textarea) {
                             // Because React tracks the internal value, we must emulate native input
                             const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
                             nativeInputValueSetter.call(textarea, ${JSON.stringify(overridePrompt)});
                             textarea.dispatchEvent(new Event('input', { bubbles: true }));
 
-                            // Emulate Enter key
-                            textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                            // Primary Backups: Triple Redundant Submit Targeting
+                                // Encyclopedia: PointerEvents & Overlay bypass
+                                function simulateResilientClick(button) {
+                                    const rect = button.getBoundingClientRect();
+                                    const cx = rect.left + rect.width / 2;
+                                    const cy = rect.top + rect.height / 2;
+                                    const topElement = document.elementFromPoint(cx, cy);
+                                    let originalPointerEvents = null;
+                                    
+                                    if (topElement && topElement !== button && !button.contains(topElement)) {
+                                        originalPointerEvents = topElement.style.pointerEvents;
+                                        topElement.style.pointerEvents = 'none';
+                                    }
+                                    
+                                    const opts = { bubbles: true, cancelable: true, view: window };
+                                    button.dispatchEvent(new PointerEvent('pointerdown', opts));
+                                    button.dispatchEvent(new MouseEvent('mousedown', opts));
+                                    button.dispatchEvent(new PointerEvent('pointerup', opts));
+                                    button.dispatchEvent(new MouseEvent('mouseup', opts));
+                                    
+                                    button.click();
+                                    button.focus();
+                                    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                                    
+                                    if (topElement && originalPointerEvents !== null) {
+                                        topElement.style.pointerEvents = originalPointerEvents;
+                                    }
+                                }
+
+                                const submitBtn = document.querySelector('.chat-view button[title="Send"], .chat-view button[aria-label*="Submit"], .chat-view .submit-button, [class*="send"]');
+                                if (submitBtn && submitBtn.checkVisibility && submitBtn.checkVisibility()) {
+                                    simulateResilientClick(submitBtn);
+                                } else {
+                                    const form = textarea.closest('form');
+                                    if (form) {
+                                        form.requestSubmit();
+                                    } else {
+                                        // Ultimate fallback: dispatch native event
+                                        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                                    }
+                                }
+                            }, 300);
                         }
                     })();
                 `;
@@ -160,19 +200,15 @@ export class HandoffProtocol {
                 if (this._cdpHandler && await this._cdpHandler.isCDPAvailable()) {
                     const newChatScript = `
                         (function() {
-                            const buttons = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
-                            const newChatBtn = buttons.find(b => {
-                                const aria = b.getAttribute('aria-label') || '';
-                                const title = b.getAttribute('title') || '';
-                                const txt = b.textContent || '';
-                                return aria.toLowerCase().includes('new chat') ||
-                                       title.toLowerCase().includes('new') ||
-                                       txt.toLowerCase().includes('new chat');
-                            });
+                            // Hardened Selector strategy: Target by the literal structural header layout
+                            const newChatBtn = document.querySelector('.monaco-pane-view .header-actions [title*="New"]') 
+                                            || document.querySelector('[class*="chat"] .header-actions button:first-of-type')
+                                            || (document.querySelector('a[aria-label^="New Chat"] svg') ? document.querySelector('a[aria-label^="New Chat"] svg').closest('button, a') : null);
+                            
                             if (newChatBtn) {
                                 newChatBtn.click();
                             } else {
-                                console.warn('Auto-Continue CDP: Could not find New Chat button');
+                                console.warn('Auto-Continue CDP: Could not find New Chat button via structural locators');
                             }
                         })();
                     `;
@@ -197,14 +233,53 @@ export class HandoffProtocol {
             if (this._cdpHandler) {
                 const injectScript = `
                     (function() {
-                        const textarea = document.querySelector('textarea');
+                        const textarea = document.querySelector('.chat-view textarea, .monaco-pane-view textarea, textarea');
                         if (textarea) {
                             const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
                             nativeInputValueSetter.call(textarea, ${JSON.stringify(newThreadPrompt)});
                             textarea.dispatchEvent(new Event('input', { bubbles: true }));
 
-                            // Emulate Enter key
-                            textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                            // Encyclopedia: PointerEvents & Overlay bypass
+                            setTimeout(() => {
+                                function simulateResilientClick(button) {
+                                    const rect = button.getBoundingClientRect();
+                                    const cx = rect.left + rect.width / 2;
+                                    const cy = rect.top + rect.height / 2;
+                                    const topElement = document.elementFromPoint(cx, cy);
+                                    let originalPointerEvents = null;
+                                    
+                                    if (topElement && topElement !== button && !button.contains(topElement)) {
+                                        originalPointerEvents = topElement.style.pointerEvents;
+                                        topElement.style.pointerEvents = 'none';
+                                    }
+                                    
+                                    const opts = { bubbles: true, cancelable: true, view: window };
+                                    button.dispatchEvent(new PointerEvent('pointerdown', opts));
+                                    button.dispatchEvent(new MouseEvent('mousedown', opts));
+                                    button.dispatchEvent(new PointerEvent('pointerup', opts));
+                                    button.dispatchEvent(new MouseEvent('mouseup', opts));
+                                    
+                                    button.click();
+                                    button.focus();
+                                    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                                    
+                                    if (topElement && originalPointerEvents !== null) {
+                                        topElement.style.pointerEvents = originalPointerEvents;
+                                    }
+                                }
+
+                                const attachBtn = document.querySelector('.chat-view button[title*="Attach"], [class*="attachment"]');
+                                if (attachBtn) { /* Found attachment locators for mapping backup */ }
+                                
+                                const submitBtn = document.querySelector('.chat-view button[title="Send"], .chat-view button[aria-label*="Submit"], .chat-view .submit-button, [class*="send"]');
+                                if (submitBtn && submitBtn.checkVisibility && submitBtn.checkVisibility()) {
+                                    simulateResilientClick(submitBtn);
+                                } else {
+                                    const form = textarea.closest('form');
+                                    if (form) form.requestSubmit();
+                                    else textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                                }
+                            }, 500);
                         }
                     })();
                 `;
@@ -327,31 +402,20 @@ export class HandoffProtocol {
     private async waitForFile(rootPath: string, filename: string, timeoutMs: number): Promise<void> {
         return new Promise((resolve, reject) => {
             const filePath = path.join(rootPath, filename);
-            if (fs.existsSync(filePath)) {
-                return resolve();
-            }
-
-            const pattern = new vscode.RelativePattern(rootPath, filename);
-            // Ignore change and delete, only watch verify creates
-            const watcher = vscode.workspace.createFileSystemWatcher(pattern, false, true, true);
-
-            let timeoutId: NodeJS.Timeout;
-
-            const cleanup = () => {
-                watcher.dispose();
-                clearTimeout(timeoutId);
-            };
-
-            watcher.onDidCreate(() => {
-                cleanup();
-                // Give it a tiny buffer to avoid read-before-write-finish issues
-                setTimeout(resolve, 500);
-            });
-
-            timeoutId = setTimeout(() => {
-                cleanup();
-                reject(new Error("Timeout waiting for Agent to create handoff summary file"));
-            }, timeoutMs);
+            let timeElapsed = 0;
+            const interval = setInterval(() => {
+                if (fs.existsSync(filePath)) {
+                    clearInterval(interval);
+                    // Give it a tiny buffer to avoid read-before-write-finish issues
+                    setTimeout(resolve, 500);
+                } else {
+                    timeElapsed += 1000;
+                    if (timeElapsed >= timeoutMs) {
+                        clearInterval(interval);
+                        reject(new Error("Timeout waiting for Agent to create handoff summary file"));
+                    }
+                }
+            }, 1000);
         });
     }
 

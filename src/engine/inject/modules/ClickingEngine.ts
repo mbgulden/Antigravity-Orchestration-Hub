@@ -219,5 +219,27 @@ export function clickAcceptButtons(): number {
         }
     }
 
+    // ─── PHASE 1.7: DOM Stall Recovery ───────────────────────────
+    const spinners = queryAll('.loading-spinner, [class*="spinner"], progress');
+    const freeState = (window as any).__autoAcceptFreeState || {};
+    if (spinners.length > 0) {
+        if (!freeState._stallStart) {
+            freeState._stallStart = Date.now();
+        } else {
+            if (Date.now() - freeState._stallStart > 60000) {
+                log("DOM Stall Detected! Spinner active for > 60s. Forcing Alt+Enter recovery.");
+                freeState._stallStart = null; 
+                (window as any).__autoAcceptFreeState = freeState;
+                if (triggerRunShortcut(allActionButtons)) return 1;
+            }
+        }
+        (window as any).__autoAcceptFreeState = freeState;
+    } else {
+        if (freeState._stallStart) {
+            freeState._stallStart = null;
+            (window as any).__autoAcceptFreeState = freeState;
+        }
+    }
+
     return clickedCount;
 }

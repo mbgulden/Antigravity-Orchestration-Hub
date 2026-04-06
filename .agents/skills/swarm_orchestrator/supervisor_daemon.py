@@ -19,9 +19,6 @@ import json
 import base64
 from flask import Flask, jsonify, request, Response
 from flask_cors import CORS
-from watchdog.observers import Observer
-from watchdog.events import FileSystemEventHandler
-
 from auto_throttle import (
     init_usage_table,
     record_usage,
@@ -508,13 +505,55 @@ def get_allow_list_queue():
 @app.route("/api/cdp/force-yield", methods=["POST"])
 def force_yield():
     """
-    Force a yield signal triggered dynamically from the React dashboard or CDP layer,
-    halting the auto-accept loop for Antigravity.
+    Force a yield signal triggered dynamically from the React dashboard, CDP layer,
+    or the Antigravity agent shell webhook.
     """
-    log_telemetry("Force-Yield received via /api/cdp/force-yield", "warning")
-    execute_db(
-        "UPDATE agents SET status='idle', load=0 WHERE id='agt-1'"
-    )
+    log_telemetry("Antigravity yielded via Webhook. Supervisor taking control.", "warning")
+    execute_db("UPDATE agents SET status='idle', load=0 WHERE id='agt-1'")
+    
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    c.execute("SELECT * FROM swarm_loop_state WHERE id = 1")
+    state = c.fetchone()
+    c.execute("SELECT * FROM pending_prompts ORDER BY id DESC LIMIT 1")
+    last_prompt = c.fetchone()
+    conn.close()
+    
+    if state and state["active_phase"] == 2:
+        log_telemetry("Phase 2 Complete. Advancing to Phase 3 (Handoff)...", "info")
+        execute_db("UPDATE swarm_loop_state SET active_phase = 3 WHERE id = 1")
+        
+        target_repo = last_prompt["target_repo"] if last_prompt else ""
+        if target_repo and target_repo != "none" and target_repo != "local":
+            threading.Thread(target=trigger_jules_handoff, args=(target_repo,), daemon=True).start()
+        else:
+            log_telemetry("Local Workspace Mode. Jules bypassed. Phase 7 Complete.", "success")
+            execute_db("UPDATE swarm_loop_state SET active_phase = 7 WHERE id = 1")
+            
+    elif state and state["active_phase"] == 6:
+        # Check if status JSON specifies reject/fail (assuming frontend supplies it, else parse artifacts if needed)
+        data = request.json or {}
+        status_msg = data.get("status", "").upper()
+        
+        # Also parse fallback walkthrough check (as watchdog used to do)
+        walkthrough_path = os.path.join(ARTIFACTS_DIR, "walkthrough.md")
+        if os.path.exists(walkthrough_path):
+            try:
+                with open(walkthrough_path, "r", encoding="utf-8") as f:
+                    content = f.read().upper()
+                    if "REJECT" in content or "FAIL" in content or "AMEND" in content:
+                        status_msg += "REJECT"
+            except: pass
+
+        if "REJECT" in status_msg or "FAIL" in status_msg or "AMEND" in status_msg:
+            log_telemetry("Assessment Failed/Retreat Triggered. Iterating back to Phase 2 (Antigravity)...", "warning")
+            execute_db("UPDATE swarm_loop_state SET active_phase = 2 WHERE id = 1")
+            execute_db("INSERT INTO pending_prompts (prompt, use_jules, target_repo) VALUES (?, ?, ?)", ("Iterative Pivot required based on Assessment Walkthrough feedback. Please re-implement and yield.", False, "local"))
+        else:
+            log_telemetry("Assessment Passed cleanly. Advancing to Phase 7 (Approval)...", "success")
+            execute_db("UPDATE swarm_loop_state SET active_phase = 7 WHERE id = 1")
+
     return jsonify({"status": "yielded"}), 200
 
 @app.route("/api/config/keys", methods=["GET"])
@@ -719,151 +758,96 @@ def sse_stream():
             clients.remove(q)
     return Response(event_stream(), mimetype="text/event-stream")
 
-# ---------------------------------------------------------
-# 3. THE WATCHDOG SUPERVISOR (Background Thread)
-# ---------------------------------------------------------
-class SupervisorHandler(FileSystemEventHandler):
-    """Watch for [SYS_YIELD] tokens in artifact files."""
+def trigger_jules_handoff(repo_name):
+    log_telemetry(f"Formulating Plan for Jules Cloud on {repo_name}...", "info")
+    branch_name = f"swarm-task-{uuid.uuid4().hex[:6]}"
+    
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT value FROM cached_config WHERE key = 'github_pat'")
+    pat_row = c.fetchone()
+    c.execute("SELECT value FROM cached_config WHERE key = 'jules_api_key'")
+    jules_key_row = c.fetchone()
+    c.execute("SELECT master_scope FROM swarm_loop_state WHERE id = 1")
+    scope_row = c.fetchone()
+    conn.close()
+    
+    pat = pat_row[0] if pat_row else ""
+    jules_key = jules_key_row[0] if jules_key_row else ""
+    master_scope = scope_row[0] if scope_row else "Verify Walkthrough"
 
-    def on_modified(self, event):
-        """Detect yield signals from the Antigravity agent."""
-        if event.is_directory or not event.src_path.endswith(".md"):
-            return
-        try:
-            with open(event.src_path, "r", encoding="utf-8") as f:
-                content = f.read()
-            if "[SYS_YIELD]" in content:
-                log_telemetry(
-                    "Antigravity yielded. Supervisor taking control.",
-                    "warning",
-                )
-                execute_db(
-                    "UPDATE agents SET status='idle', load=0 WHERE id='agt-1'"
-                )
-                # Ensure we only trigger once per yield
-                conn = sqlite3.connect(DB_PATH)
-                conn.row_factory = sqlite3.Row
-                c = conn.cursor()
-                c.execute("SELECT * FROM swarm_loop_state WHERE id = 1")
-                state = c.fetchone()
-                c.execute("SELECT * FROM pending_prompts ORDER BY id DESC LIMIT 1")
-                last_prompt = c.fetchone()
-                conn.close()
-                
-                if state and state["active_phase"] == 2:
-                    log_telemetry("Phase 2 Complete. Advancing to Phase 3 (Handoff)...", "info")
-                    execute_db("UPDATE swarm_loop_state SET active_phase = 3 WHERE id = 1")
-                    
-                    target_repo = last_prompt["target_repo"] if last_prompt else ""
-                    if target_repo and target_repo != "none" and target_repo != "local":
-                        threading.Thread(target=self.trigger_jules_handoff, args=(target_repo,), daemon=True).start()
-                    else:
-                        log_telemetry("Local Workspace Mode. Jules bypassed. Phase 7 Complete.", "success")
-                        execute_db("UPDATE swarm_loop_state SET active_phase = 7 WHERE id = 1")
-                        
-                elif state and state["active_phase"] == 6:
-                    upper_content = content.upper()
-                    if "REJECT" in upper_content or "FAIL" in upper_content or "AMEND" in upper_content:
-                        log_telemetry("Assessment Failed/Retreat Triggered. Iterating back to Phase 2 (Antigravity)...", "warning")
-                        execute_db("UPDATE swarm_loop_state SET active_phase = 2 WHERE id = 1")
-                        execute_db("INSERT INTO pending_prompts (prompt, use_jules, target_repo) VALUES (?, ?, ?)", ("Iterative Pivot required based on Assessment Walkthrough feedback. Please re-implement and yield.", False, "local"))
-                    else:
-                        log_telemetry("Assessment Passed cleanly. Advancing to Phase 7 (Approval)...", "success")
-                        execute_db("UPDATE swarm_loop_state SET active_phase = 7 WHERE id = 1")
+    # Inject Zero-Trust Swarm Constraints for Jules
+    constraints = get_swarm_constraints()
+    master_scope += "\n\n[SWARM VERIFICATION CONSTRAINTS]\n"
+    master_scope += f"- TDD Minimum Coverage Required: {constraints['TDD_MIN_COVERAGE']}%\n"
+    master_scope += f"- Linter Strictness: {constraints['LINTER_STRICTNESS']}\n"
+    master_scope += f"- Verification Checklist & Core Principles:\n{constraints['VERIFICATION_CHECKLIST']}\n"
+    master_scope += "\n[MANDATORY EVALUATION TARGET]\n"
+    
+    walkthrough_path = os.path.join(ARTIFACTS_DIR, "walkthrough.md")
+    task_path = os.path.join(ARTIFACTS_DIR, "task.md")
+    try:
+        if os.path.exists(walkthrough_path):
+            with open(walkthrough_path, "r", encoding="utf-8") as fw: master_scope += "\n--- walkthrough.md contents ---\n" + fw.read()
+        if os.path.exists(task_path):
+            with open(task_path, "r", encoding="utf-8") as ft: master_scope += "\n--- task.md contents ---\n" + ft.read()
+    except: pass
 
-        except (IOError, PermissionError) as e:
-            log_telemetry(f"Watchdog read error: {e}", "error")
+    master_scope += "\n\nYou are the sovereign reviewer. You MUST enforce the exact standards upon the codebase. Cross-reference the walkthrough.md implementation claims against the Git Diff. If the code does not reflect the walkthrough, or contains lazy/hollow mock functions, you MUST fail the review and demand iterative pivot."
 
-    def trigger_jules_handoff(self, repo_name):
-        log_telemetry(f"Formulating Plan for Jules Cloud on {repo_name}...", "info")
-        branch_name = f"swarm-task-{uuid.uuid4().hex[:6]}"
+    if not pat:
+        log_telemetry("GitHub PAT missing. Handoff failed.", "error")
+        return
+    if not jules_key:
+        log_telemetry("Jules API Key missing. Native spawning failed.", "error")
+        return
+
+    # 1. Passwordless Git Push Capability
+    try:
+        # Inject OAuth2
+        oauth_url = f"https://oauth2:{pat}@github.com/{repo_name}.git"
+        subprocess.run(["git", "remote", "set-url", "origin", oauth_url], cwd=WORKSPACE_DIR, check=True)
         
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        c.execute("SELECT value FROM cached_config WHERE key = 'github_pat'")
-        pat_row = c.fetchone()
-        c.execute("SELECT value FROM cached_config WHERE key = 'jules_api_key'")
-        jules_key_row = c.fetchone()
-        c.execute("SELECT master_scope FROM swarm_loop_state WHERE id = 1")
-        scope_row = c.fetchone()
-        conn.close()
-        
-        pat = pat_row[0] if pat_row else ""
-        jules_key = jules_key_row[0] if jules_key_row else ""
-        master_scope = scope_row[0] if scope_row else "Verify Walkthrough"
+        subprocess.run(["git", "checkout", "-b", branch_name], cwd=WORKSPACE_DIR, check=True, capture_output=True)
+        subprocess.run(["git", "add", "."], cwd=WORKSPACE_DIR, check=True)
+        subprocess.run(["git", "commit", "-m", "Automated Swarm Handoff - Committing local changes"], cwd=WORKSPACE_DIR)
+        subprocess.run(["git", "push", "origin", branch_name], cwd=WORKSPACE_DIR, check=True, capture_output=True)
+    except Exception as e:
+        log_telemetry(f"Git Push Capability Failed: {str(e)}", "error")
+        return
+    finally:
+        # Revert safe origin
+        safe_url = f"https://github.com/{repo_name}.git"
+        subprocess.run(["git", "remote", "set-url", "origin", safe_url], cwd=WORKSPACE_DIR)
 
-        # Inject Zero-Trust Swarm Constraints for Jules
-        constraints = get_swarm_constraints()
-        master_scope += "\n\n[SWARM VERIFICATION CONSTRAINTS]\n"
-        master_scope += f"- TDD Minimum Coverage Required: {constraints['TDD_MIN_COVERAGE']}%\n"
-        master_scope += f"- Linter Strictness: {constraints['LINTER_STRICTNESS']}\n"
-        master_scope += f"- Verification Checklist & Core Principles:\n{constraints['VERIFICATION_CHECKLIST']}\n"
-        master_scope += "\n[MANDATORY EVALUATION TARGET]\n"
-        
-        walkthrough_path = os.path.join(ARTIFACTS_DIR, "walkthrough.md")
-        task_path = os.path.join(ARTIFACTS_DIR, "task.md")
-        try:
-            if os.path.exists(walkthrough_path):
-                with open(walkthrough_path, "r", encoding="utf-8") as fw: master_scope += "\n--- walkthrough.md contents ---\n" + fw.read()
-            if os.path.exists(task_path):
-                with open(task_path, "r", encoding="utf-8") as ft: master_scope += "\n--- task.md contents ---\n" + ft.read()
-        except: pass
-
-        master_scope += "\n\nYou are the sovereign reviewer. You MUST enforce the exact standards upon the codebase. Cross-reference the walkthrough.md implementation claims against the Git Diff. If the code does not reflect the walkthrough, or contains lazy/hollow mock functions, you MUST fail the review and demand iterative pivot."
-
-        if not pat:
-            log_telemetry("GitHub PAT missing. Handoff failed.", "error")
-            return
-        if not jules_key:
-            log_telemetry("Jules API Key missing. Native spawning failed.", "error")
-            return
-
-        # 1. Passwordless Git Push Capability
-        try:
-            # Inject OAuth2
-            oauth_url = f"https://oauth2:{pat}@github.com/{repo_name}.git"
-            subprocess.run(["git", "remote", "set-url", "origin", oauth_url], cwd=WORKSPACE_DIR, check=True)
-            
-            subprocess.run(["git", "checkout", "-b", branch_name], cwd=WORKSPACE_DIR, check=True, capture_output=True)
-            subprocess.run(["git", "add", "."], cwd=WORKSPACE_DIR, check=True)
-            subprocess.run(["git", "commit", "-m", "Automated Swarm Handoff - Committing local changes"], cwd=WORKSPACE_DIR)
-            subprocess.run(["git", "push", "origin", branch_name], cwd=WORKSPACE_DIR, check=True, capture_output=True)
-        except Exception as e:
-            log_telemetry(f"Git Push Capability Failed: {str(e)}", "error")
-            return
-        finally:
-            # Revert safe origin
-            safe_url = f"https://github.com/{repo_name}.git"
-            subprocess.run(["git", "remote", "set-url", "origin", safe_url], cwd=WORKSPACE_DIR)
-
-        # 2. Native Jules API Trigger
-        try:
-            jules_url = "https://jules.googleapis.com/v1alpha/sessions"
-            headers = {
-                "Content-Type": "application/json",
-                "x-goog-api-key": jules_key
-            }
-            payload = {
-                "prompt": f"You are Jules, the Cloud Evaluator. Active Scope: {master_scope}\nPlease evaluate the Codebase Walkthrough.",
-                "sourceContext": {
-                    "source": f"sources/github/{repo_name}",
-                    "githubRepoContext": {
-                        "startingBranch": branch_name
-                    }
-                },
-                "automationMode": "AUTO_CREATE_PR",
-                "title": f"Swarm Evaluation: {branch_name}"
-            }
-            res = requests.post(jules_url, json=payload, headers=headers)
-            if res.status_code == 200 or res.status_code == 201:
-                session_data = res.json()
-                session_name = session_data.get('name', '')
-                execute_db("UPDATE swarm_loop_state SET active_phase = 4, jules_pr_url = ? WHERE id = 1", (session_name,))
-                log_telemetry(f"Phase 4 Active. Jules natively spawned: {session_name}", "success")
-            else:
-                log_telemetry(f"Jules API Error: {res.text}", "error")
-        except Exception as e:
-            log_telemetry(f"Jules Spawn Failed: {str(e)}", "error")
+    # 2. Native Jules API Trigger
+    try:
+        jules_url = "https://jules.googleapis.com/v1alpha/sessions"
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": jules_key
+        }
+        payload = {
+            "prompt": f"You are Jules, the Cloud Evaluator. Active Scope: {master_scope}\nPlease evaluate the Codebase Walkthrough.",
+            "sourceContext": {
+                "source": f"sources/github/{repo_name}",
+                "githubRepoContext": {
+                    "startingBranch": branch_name
+                }
+            },
+            "automationMode": "AUTO_CREATE_PR",
+            "title": f"Swarm Evaluation: {branch_name}"
+        }
+        res = requests.post(jules_url, json=payload, headers=headers)
+        if res.status_code == 200 or res.status_code == 201:
+            session_data = res.json()
+            session_name = session_data.get('name', '')
+            execute_db("UPDATE swarm_loop_state SET active_phase = 4, jules_pr_url = ? WHERE id = 1", (session_name,))
+            log_telemetry(f"Phase 4 Active. Jules natively spawned: {session_name}", "success")
+        else:
+            log_telemetry(f"Jules API Error: {res.text}", "error")
+    except Exception as e:
+        log_telemetry(f"Jules Spawn Failed: {str(e)}", "error")
 
 def poll_jules_status():
     """Background Phase 5 poller for Native Jules"""
@@ -943,16 +927,6 @@ def poll_proactive_github():
         # Poll every 2 minutes
         time.sleep(120)
 
-def start_watchdog() -> None:
-    """Start the filesystem observer for yield detection."""
-    if not os.path.exists(ARTIFACTS_DIR):
-        os.makedirs(ARTIFACTS_DIR, exist_ok=True)
-    observer = Observer()
-    observer.schedule(SupervisorHandler(), ARTIFACTS_DIR, recursive=False)
-    observer.start()
-    observer.join()
-
-
 # ---------------------------------------------------------
 # BOOT SEQUENCE
 # ---------------------------------------------------------
@@ -964,7 +938,6 @@ if __name__ == "__main__":
 
     threading.Thread(target=poll_jules_status, daemon=True).start()
     threading.Thread(target=poll_proactive_github, daemon=True).start()
-    threading.Thread(target=start_watchdog, daemon=True).start()
 
     from werkzeug.serving import run_simple
     threading.Thread(target=lambda: run_simple('127.0.0.1', 5001, app, use_reloader=False), daemon=True).start()

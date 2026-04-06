@@ -20,6 +20,12 @@ interface MutexRecord {
   filepath: string; locked_by: string; sync_state: string;
 }
 
+export interface ToastMessage {
+  id: number;
+  message: string;
+  type: 'success' | 'jules' | 'info';
+}
+
 const isReactDev = window.location.port === '5174';
 export const API_BASE = `http://localhost:${isReactDev ? 5002 : 5001}`;
 
@@ -38,6 +44,15 @@ function App() {
   });
   const [githubRepos, setGithubRepos] = useState<{name: string, full_name: string}[]>([]);
   const [selectedRepo, setSelectedRepo] = useState("");
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const addToast = (message: string, type: 'success'|'jules'|'info') => {
+    const id = Date.now() + Math.random();
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => {
+        setToasts(prev => prev.filter(t => t.id !== id));
+    }, 5500); // Exists for essentially the length of the animation
+  };
 
   const setActiveTab = (tab: 'dashboard' | 'megastream') => {
     setActiveTabState(tab);
@@ -97,12 +112,20 @@ function App() {
             const val = JSON.parse(event.data);
             if (val.type === 'telemetry') {
                 setTelemetry(prev => [...prev, val.data].slice(-100));
+                
+                // Fire Toasts for high-priority telemetry
+                if (val.data.level === 'jules' || val.data.level === 'success') {
+                    addToast(val.data.msg, val.data.level);
+                }
             } else if (val.type === 'thought_delta') {
                 setThoughtStream(prev => prev + val.data.text);
             } else if (val.type === 'phase_change') {
                 setActivePhase(val.data.phase);
+                if (val.data.phase === 3) addToast("Swarm Pipeline Handoff Initialized", "info");
+                if (val.data.phase === 7) addToast("Architecture Verification Standard Approved", "success");
             } else if (val.type === 'vision_amended') {
                 syncDashboard();
+                addToast("Vision Payload amended into Swarm Context", "success");
             }
         } catch(e) {}
     };
@@ -222,6 +245,14 @@ function App() {
         onClose={() => setIsSettingsOpen(false)} 
         apiUrl={API_BASE} 
       />
+
+      <div className="toast-container">
+         {toasts.map(t => (
+            <div key={t.id} className={`toast-notification toast-${t.type}`}>
+               {t.message}
+            </div>
+         ))}
+      </div>
     </div>
   );
 }

@@ -64,7 +64,7 @@ export function registerEnableCDPCommand(
             const ps1Path = path.join(scriptDir, 'swarm_cdp_relauncher.ps1');
             
             const scriptContent = `
-param([string]$CodePath)
+param([string]$CodePath, [string]$WorkspacePath)
 $CodeName = [System.IO.Path]::GetFileNameWithoutExtension($CodePath)
 $timeout = 10
 $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -72,12 +72,13 @@ while (Get-Process -Name $CodeName -ErrorAction SilentlyContinue) {
     if ($sw.Elapsed.TotalSeconds -gt $timeout) { break }
     Start-Sleep -Milliseconds 500
 }
-# Start completely detached without any folder argument to trigger global session restore
-Start-Process -FilePath $CodePath -ArgumentList '--remote-debugging-port=9000'
+# Start completely detached with deterministic workspace path explicitly defined
+Start-Process -FilePath $CodePath -ArgumentList "\`"$WorkspacePath\`"", '--remote-debugging-port=9000'
 `;
             fs.writeFileSync(ps1Path, scriptContent.trim());
             
-            const argsList = `'-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-NoProfile', '-File', '${ps1Path}', '-CodePath', '${execPath}'`;
+            const workspacePath = workspaceFolders[0].uri.fsPath;
+            const argsList = `'-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-NoProfile', '-File', '${ps1Path}', '-CodePath', '${execPath}', '-WorkspacePath', '${workspacePath}'`;
             const launchCmd = `Start-Process -FilePath 'powershell.exe' -ArgumentList ${argsList} -WindowStyle Hidden`;
             
             const child = cp.spawn('powershell.exe', [
@@ -100,13 +101,15 @@ Start-Process -FilePath $CodePath -ArgumentList '--remote-debugging-port=9000'
             const scriptContent = `
 #!/bin/bash
 CODE_PATH="$1"
+WORKSPACE_PATH="$2"
 while pgrep -f "$CODE_PATH" > /dev/null; do
     sleep 0.5
 done
-"$CODE_PATH" --remote-debugging-port=9000 &
+"$CODE_PATH" "$WORKSPACE_PATH" --remote-debugging-port=9000 &
 `;
             fs.writeFileSync(shPath, scriptContent.trim(), { mode: 0x777 });
-            const child = cp.spawn('sh', ['-c', `nohup "${shPath}" "${execPath}" > /dev/null 2>&1 &`], {
+            const workspacePath = workspaceFolders[0].uri.fsPath;
+            const child = cp.spawn('sh', ['-c', `nohup "${shPath}" "${execPath}" "${workspacePath}" > /dev/null 2>&1 &`], {
                 detached: true,
                 stdio: 'ignore'
             });

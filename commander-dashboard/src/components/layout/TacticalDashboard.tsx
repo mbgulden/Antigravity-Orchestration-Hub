@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Play, Hexagon, TerminalSquare, FileDigit, Network, Zap, CheckCircle2, Globe, Server, Lock, ChevronDown, ChevronUp } from 'lucide-react';
-import { ReactFlow, Background, Controls } from '@xyflow/react';
+import { ReactFlow, Background, Controls, MarkerType } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import QuotaCenter from '../../QuotaCenter';
@@ -110,7 +110,9 @@ export function TacticalDashboard({
     id: `e-${tasks[idx].id}-${t.id}`,
     source: tasks[idx].id, target: t.id,
     animated: t.status !== 'completed',
-    style: { stroke: '#6366f1' }
+    type: 'smoothstep',
+    markerEnd: { type: MarkerType.ArrowClosed, color: '#6366f1' },
+    style: { stroke: '#6366f1', strokeWidth: 2 }
   }));
 
   return (
@@ -310,7 +312,7 @@ export function TacticalDashboard({
                   </div>
                 )}
                 {ag.status === 'active' && !isExp && (
-                  <div className="progress-bar-container"><div className={`progress-bar ${ag.type === 'remote' ? 'jules-bar' : ''}`} style={{ width: `${ag.load || 10}%` }} /></div>
+                  <div className="progress-bar-container"><div className={`progress-bar ${ag.load <= 60 ? 'load-healthy' : ag.load <= 85 ? 'load-warning' : 'load-critical'} ${ag.type === 'remote' ? 'jules-bar' : ''}`} style={{ width: `${ag.load || 10}%` }} /></div>
                 )}
               </div>
             );
@@ -369,8 +371,8 @@ export function TacticalDashboard({
         <div className="section-title" style={{ marginTop: '16px' }}><FileDigit size={14} /> Active Mutex Locks</div>
         <div className="file-tree">
           {mutexes.map((m, i) => (
-             <div key={i} className="file-item interactive-item" title={`Locked by ${m.locked_by}`}>
-               <Lock size={14}/> {m.filepath} <span className={`sync-status ${m.sync_state}`}>{m.sync_state}</span>
+             <div key={i} className="file-item interactive-item node-locked" style={{ borderLeft: '2px solid var(--danger)' }} title={`Locked by ${m.locked_by}`}>
+               <Lock size={14} color="var(--danger)"/> {m.filepath} <span className={`sync-status ${m.sync_state}`}>{m.sync_state}</span>
              </div>
           ))}
           {mutexes.length === 0 && (

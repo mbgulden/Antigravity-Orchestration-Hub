@@ -10,6 +10,9 @@ import { AutoAcceptState } from './modules/State';
 
     if (typeof window === 'undefined') return;
 
+    if ((window as any).__isBoltOnActive) return;
+    (window as any).__isBoltOnActive = true;
+
     log('Script loaded (Modular payload)');
 
     if (!window.__autoAcceptState) {
@@ -130,9 +133,49 @@ import { AutoAcceptState } from './modules/State';
 
         log(`Starting ${state.mode} mode for ${state.ide} (interval=${state.pollInterval}ms)...`);
 
+        // Advanced Feature 4: Process Detection / Auto-Wakeup
+        if (!(window as any).__visibilityListenerAdded) {
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') {
+                    log("Webview hidden. Pausing auto-accept.");
+                    (window as any).__pauseAutoAccept = true;
+                } else {
+                    log("Webview visible. Resuming auto-accept.");
+                    (window as any).__pauseAutoAccept = false;
+                    // Reset breaker on wakeup
+                    (window as any).__AA_RECOVERY_TS = [];
+                }
+            });
+            (window as any).__visibilityListenerAdded = true;
+        }
+
         const runClickLoop = () => {
             if (state.isRunning) {
-                clickAcceptButtons();
+                // Advanced Feature 2: Circuit Breaker
+                const now = Date.now();
+                (window as any).__AA_RECOVERY_TS = ((window as any).__AA_RECOVERY_TS || []).filter((ts: number) => now - ts < 10000);
+                const isCircuitBreakerTripped = (window as any).__AA_RECOVERY_TS.length >= 5;
+
+                if (isCircuitBreakerTripped && !(window as any).__circuitBreakerWarned) {
+                    console.warn("CIRCUIT BREAKER TRIPPED! Infinite loop detected.");
+                    (window as any).__circuitBreakerWarned = true;
+                } else if (!isCircuitBreakerTripped) {
+                    (window as any).__circuitBreakerWarned = false;
+                }
+
+                if (!(window as any).__pauseAutoAccept && !isCircuitBreakerTripped) {
+                    const clicksMade = clickAcceptButtons();
+                    if (clicksMade > 0) {
+                         // Record a click in the circuit breaker
+                        (window as any).__AA_RECOVERY_TS.push(Date.now());
+                        
+                        // Also update global stats
+                        if ((window as any).__autoAcceptState) {
+                             (window as any).__autoAcceptState.clicks = ((window as any).__autoAcceptState.clicks || 0) + clicksMade;
+                        }
+                    }
+                }
+                
                 const jitter = state.pollInterval * (Math.random() * 0.3 - 0.15);
                 state.clickInterval = setTimeout(runClickLoop, state.pollInterval + jitter);
             }

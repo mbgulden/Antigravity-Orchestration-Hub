@@ -50,7 +50,11 @@ export class CDPHandler {
      */
     public async isCDPAvailable(): Promise<boolean> {
         const hosts = ['127.0.0.1', 'localhost', '::1'];
-        for (let port = BASE_PORT - PORT_RANGE; port <= BASE_PORT + PORT_RANGE; port++) {
+        const standardPorts = [9000, 9222, 9229, 5858];
+        const portCandidates = new Set<number>([...standardPorts]);
+        for (let p = BASE_PORT - PORT_RANGE; p <= BASE_PORT + PORT_RANGE; p++) portCandidates.add(p);
+
+        for (const port of portCandidates) {
             for (const host of hosts) {
                 try {
                     const pages = await this._getPages(port, host);
@@ -67,8 +71,11 @@ export class CDPHandler {
     public async start(context: vscode.ExtensionContext): Promise<void> {
         this._isEnabled = true;
         const hosts = ['127.0.0.1', 'localhost', '::1'];
+        const standardPorts = [9000, 9222, 9229, 5858];
+        const portCandidates = new Set<number>([...standardPorts]);
+        for (let p = BASE_PORT - PORT_RANGE; p <= BASE_PORT + PORT_RANGE; p++) portCandidates.add(p);
 
-        for (let port = BASE_PORT - PORT_RANGE; port <= BASE_PORT + PORT_RANGE; port++) {
+        for (const port of portCandidates) {
             for (const host of hosts) {
                 try {
                     const pages = await this._getPages(port, host);
@@ -180,6 +187,19 @@ export class CDPHandler {
         if (!conn) return;
 
         try {
+            // Verify if script was unloaded due to Webview reload
+            if (conn.injected) {
+                try {
+                    const existsRes = await this._evaluate(id, 'typeof window.__autoAcceptStart === "function"');
+                    if (!existsRes?.value) {
+                        conn.injected = false;
+                        console.log(`[Auto-Continue CDP] Script missing in ${id}, forcing reinjection`);
+                    }
+                } catch (e) {
+                    conn.injected = false;
+                }
+            }
+
             if (!conn.injected) {
                 const script = this._getAutoAcceptScript(context);
                 

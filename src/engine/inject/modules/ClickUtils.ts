@@ -168,11 +168,32 @@ export function clickElement(el: HTMLElement, reason = ''): boolean {
             }
         }
 
-        if (typeof el.click === 'function') el.click();
+        // --- ENCYCLOPEDIA RESILIENT CLICKING (PointerEvents + Overlay Defense) ---
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
 
-        el.dispatchEvent(new MouseEvent('click', {
-            view: window, bubbles: true, cancelable: true
-        }));
+        const topElement = document.elementFromPoint(cx, cy) as HTMLElement | null;
+        let originalPointerEvents: string | null = null;
+
+        if (topElement && topElement !== el && !el.contains(topElement)) {
+            originalPointerEvents = topElement.style.pointerEvents;
+            topElement.style.pointerEvents = 'none';
+        }
+
+        const opts = { bubbles: true, cancelable: true, view: window };
+        el.dispatchEvent(new PointerEvent('pointerdown', opts));
+        el.dispatchEvent(new MouseEvent('mousedown', opts));
+        el.dispatchEvent(new PointerEvent('pointerup', opts));
+        el.dispatchEvent(new MouseEvent('mouseup', opts));
+
+        if (typeof el.click === 'function') el.click();
+        el.focus();
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+
+        if (topElement && originalPointerEvents !== null) {
+            topElement.style.pointerEvents = originalPointerEvents;
+        }
+        // -------------------------------------------------------------------------
 
         clickedElements.add(el);
         try { el.setAttribute('data-aaf-clicked-at', String(now)); } catch (e) { /* */ }
@@ -194,8 +215,9 @@ export function clickElement(el: HTMLElement, reason = ''): boolean {
 export function hasStepInputMarkers(): boolean {
     const markers = [
         'step requires input', 'ask every time', 'reject | run',
-        'run command', 'command?', 'runalt+',
-        'agent execution terminated due to error', 'continue generating'
+        'run command?', 'run command', 'command?', 'runalt+',
+        'agent execution terminated due to error', 'continue generating',
+        'waiting...' // Antigravity stall indicator
     ];
     for (const doc of getDocuments()) {
         try {

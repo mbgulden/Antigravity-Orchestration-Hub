@@ -10,14 +10,17 @@ This skill enforces the communication protocol between the Antigravity Agent, th
 ## 1. The Yield Contract (Mandatory)
 Antigravity does NOT rely on visual UI markers to yield control to the Supervisor. You are strictly operating under a mathematical yield contract.
 - NEVER end a generation stream ambiguously if you need the Supervisor to step in.
-- **Rule:** Whenever you have finished a task, completed code modifications, or require the Supervisor/Jules to review your work, your final output MUST end with the exact literal string: `[SYS_YIELD]`
+- **Rule:** Whenever you have finished a task, completed code modifications, or require the Supervisor/Jules to review your work, your final action MUST be executing the following exact terminal command to trigger the Webhook Pivot:
+```bash
+curl.exe -X POST http://localhost:5001/api/cdp/force-yield -H "Content-Type: application/json" -d "{\\"status\\":\\"success\\"}"
+```
 
 ## 2. Megaprompt Execution
 When the user gives a Megaprompt (e.g., `/swarm refactor entire project`):
 1. Break down the task into sub-tasks.
 2. Formulate a plan and log it to `.agents/artifacts/swarm_dashboard.md` so the user's React Dashboard can display it.
 3. Execute the changes locally.
-4. When finished with the phase, append `[SYS_YIELD]`.
+4. When finished with the phase, execute the Yield Webhook `curl.exe` command.
 
 ## 3. GitHub Jules Integration (CLI Operations)
 Jules is a cloud-hosted remote agent that strictly reviews and writes code against the **remote GitHub repository**, NOT your local uncommitted files.
@@ -53,4 +56,4 @@ If you need to query active sessions or format commands, use the `jules remote` 
 - `jules remote pull --session <session_id>` : Pulls code configurations from Jules onto local disk.
 
 ## 4. The Loop
-Once Jules' modifications are pulled down via `jules remote pull`, read the code diffs briefly to ensure context alignment, update the `SWARM_DASHBOARD.md`, and yield `[SYS_YIELD]` so the Python Supervisor can signal the React frontend.
+Once Jules' modifications are pulled down via `jules remote pull`, read the code diffs briefly to ensure context alignment, update the `SWARM_DASHBOARD.md`, and execute the `curl.exe` yield webhook so the Python Supervisor can signal the React frontend.
