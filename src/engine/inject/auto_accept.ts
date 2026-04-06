@@ -138,8 +138,43 @@ import { AutoAcceptState } from './modules/State';
             }
         };
         runClickLoop();
+        
+        // IDE-to-Dashboard Thought Streaming (CDP Proxy)
+        const ideObserver = new MutationObserver((mutations) => {
+            let addedText = '';
+            mutations.forEach(m => {
+                if (m.type === 'characterData') {
+                    addedText += (m.target.nodeValue || '');
+                } else if (m.type === 'childList') {
+                    m.addedNodes.forEach(n => {
+                        if (n.nodeType === 3) addedText += (n.nodeValue || '');
+                    });
+                }
+            });
+            if (addedText.length > 0) {
+                (state as any)._thoughtBuffer = ((state as any)._thoughtBuffer || '') + addedText;
+                if (!(state as any)._thoughtTimer) {
+                    (state as any)._thoughtTimer = setTimeout(() => {
+                        if ((state as any)._thoughtBuffer) {
+                            fetch('http://localhost:5001/api/thought_stream', {
+                                method: 'POST',
+                                headers: {'Content-Type': 'application/json'},
+                                body: JSON.stringify({text: (state as any)._thoughtBuffer})
+                            }).catch(()=>{});
+                            (state as any)._thoughtBuffer = '';
+                        }
+                        (state as any)._thoughtTimer = null;
+                    }, 500);
+                }
+            }
+        });
+        
+        // Try finding the dominant chat container 
+        const chatRoot = document.querySelector('.chat-view') || document.querySelector('.monaco-pane-view') || document.body;
+        ideObserver.observe(chatRoot, {characterData: true, childList: true, subtree: true});
+        (state as any)._ideObserver = ideObserver;
 
-        log(`Clicking loop started (${state.pollInterval}ms interval with jitter)`);
+        log(`Clicking loop and CDP Thought Stream started (${state.pollInterval}ms interval with jitter)`);
 
         if (config.isBackgroundMode) {
             dismountSummaryWidget();
@@ -183,6 +218,12 @@ import { AutoAcceptState } from './modules/State';
             clearTimeout(state._userInteractingTimer);
             state._userInteractingTimer = null;
         }
+        
+        if ((state as any)._ideObserver) {
+            (state as any)._ideObserver.disconnect();
+            (state as any)._ideObserver = null;
+        }
+        
         state.userInteracting = false;
 
         dismountOverlay();

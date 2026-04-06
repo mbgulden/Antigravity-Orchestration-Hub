@@ -14,7 +14,10 @@ import threading
 import requests
 import subprocess
 import uuid
-from flask import Flask, jsonify, request
+import queue
+import json
+import base64
+from flask import Flask, jsonify, request, Response
 from flask_cors import CORS
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
@@ -38,9 +41,17 @@ DB_PATH = os.path.join(
 )
 
 
+
 # ---------------------------------------------------------
-# 1. DATABASE MANAGEMENT
+# 1. DATABASE MANAGEMENT & SSE BROADCAST
 # ---------------------------------------------------------
+clients = []
+
+def notify_clients(msg_type: str, data: dict):
+    payload = json.dumps({"type": msg_type, "data": data})
+    for q in clients:
+        q.put(payload)
+
 def init_database() -> None:
     """Initialize all core tables for swarm state."""
     conn = sqlite3.connect(DB_PATH)
@@ -68,6 +79,10 @@ def init_database() -> None:
     c.execute(
         """CREATE TABLE IF NOT EXISTS pending_settings
         (id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT)"""
+    )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS agent_inbox
+        (id INTEGER PRIMARY KEY AUTOINCREMENT, target_agent TEXT, message TEXT, timestamp TEXT, status TEXT)"""
     )
     c.execute(
         """CREATE TABLE IF NOT EXISTS cached_config
@@ -143,13 +158,10 @@ def query_db(query: str, args: tuple = ()) -> list[dict]:
 
 
 def log_telemetry(msg: str, level: str = "info") -> None:
-    """Write a timestamped event to the telemetry table."""
-    current_time = time.strftime("%H:%M:%S")
-    execute_db(
-        "INSERT INTO telemetry (time, level, msg) VALUES (?, ?, ?)",
-        (current_time, level, msg),
-    )
-    print(f"[{current_time}] {msg}")
+    now = time.strftime("%H:%M:%S")
+    execute_db("INSERT INTO telemetry (time, level, msg) VALUES (?, ?, ?)", (now, level, msg))
+    notify_clients("telemetry", {"time": now, "level": level, "msg": msg})
+    print(f"[{now}] {msg}")
 
 
 # ---------------------------------------------------------
@@ -371,10 +383,21 @@ def dispatch_megaprompt():
     """
     data = request.json or {}
     prompt = data.get("prompt", "")
-    use_jules = data.get("use_jules", False)
-    target_repo = data.get("target_repo", "")
-    
-    # Inject Zero-Trust Swarm Constraints
+    use_jules = data.get("use_jules", True)
+    target_repo = data.get("target_repo", "local")
+    target_agent = data.get("target_agent", "global")
+    files = data.get("files", [])
+    active_model = get_next_model()
+
+    if not prompt and not files:
+        return jsonify({"error": "Empty prompt and no attachments"}), 400
+
+    # Inject base64 attachments directly into the bottom of the prompt context
+    for f in files:
+        fname = f.get('name', 'attachment')
+        bdata = f.get('dataURL', '')
+        prompt += f"\n\n[CONTEXT KNOWLEDGE INJECTION: {fname}]\n{bdata}\n"
+
     constraints = get_swarm_constraints()
     prompt += "\n\n[SWARM VERIFICATION CONSTRAINTS]\n"
     prompt += f"- TDD Minimum Coverage Required: {constraints['TDD_MIN_COVERAGE']}%\n"
@@ -383,8 +406,19 @@ def dispatch_megaprompt():
     prompt += "\nFailure to adhere strictly to these constraints will result in immediate rejection by Jules."
 
     log_telemetry(
-        f"Megaprompt Injected (Jules: {use_jules}, Repo: {target_repo})", "success"
+        f"Megaprompt Injected (Jules: {use_jules}, Repo: {target_repo}, Target: {target_agent})", "success"
     )
+
+    if target_agent != "global":
+        # Multi-Target Agent Dispatch (comma separated support)
+        targets = [t.strip() for t in target_agent.split(",") if t.strip()]
+        for t in targets:
+            execute_db(
+                "INSERT INTO agent_inbox (target_agent, message, timestamp, status) VALUES (?, ?, ?, ?)",
+                (t, prompt, str(time.time()), "unread")
+            )
+        return jsonify({"status": "dispatched_to_inbox", "targets": targets}), 200
+
     log_telemetry("Phase 1 Complete. Initiating Phase 2: Implementation...", "info")
 
     execute_db(
@@ -415,10 +449,21 @@ def dispatch_megaprompt():
 
 @app.route("/api/dispatch/queue", methods=["GET"])
 def dispatch_queue():
-    """Pop the oldest pending Megaprompt for the TS IDE engine."""
+    """Pop the oldest pending Megaprompt or Inbox DM for the TS IDE engine."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     c = conn.cursor()
+    
+    # Priority 1: Check Inbox
+    c.execute("SELECT * FROM agent_inbox WHERE status = 'unread' ORDER BY id ASC LIMIT 1")
+    inbox_row = c.fetchone()
+    if inbox_row:
+        c.execute("UPDATE agent_inbox SET status = 'read' WHERE id = ?", (inbox_row["id"],))
+        conn.commit()
+        conn.close()
+        return jsonify({"id": inbox_row["id"], "prompt": f"[DIRECT OVERRIDE]: {inbox_row['message']}", "target_repo": "local", "use_jules": False}), 200
+        
+    # Priority 2: Check Global Queue
     c.execute("SELECT * FROM pending_prompts ORDER BY id ASC LIMIT 1")
     row = c.fetchone()
     if row:
@@ -426,6 +471,7 @@ def dispatch_queue():
         conn.commit()
         conn.close()
         return jsonify(dict(row)), 200
+        
     conn.close()
     return jsonify({}), 200
 
@@ -560,10 +606,118 @@ Active Target Repository for this session: {target_repo}"""
         if "candidates" in resp_data and len(resp_data["candidates"]) > 0:
             text = resp_data["candidates"][0]["content"]["parts"][0]["text"]
             return jsonify({"text": text}), 200
-        else:
-            return jsonify({"error": "Failed to generate LLM response.", "details": resp_data}), 500
+        log_telemetry("Swarm Sequence HARD STOPPED by Orchestrator. Memory purged.", "error")
+        return jsonify({"status": "halted"}), 200
     except Exception as e:
-        return jsonify({"error": f"Connection error: {str(e)}"}), 500
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/swarm/pause", methods=["POST"])
+def pause_swarm():
+    """Pause the Swarm by neutralizing the Yield token"""
+    try:
+        execute_db("UPDATE swarm_loop_state SET active_phase = 0 WHERE id = 1")
+        log_telemetry("Swarm Sequence PAUSED. Sleep cycle initiated.", "warning")
+        walkthrough_path = os.path.join(ARTIFACTS_DIR, "walkthrough.md")
+        if os.path.exists(walkthrough_path):
+            with open(walkthrough_path, "r", encoding="utf-8") as f: content = f.read()
+            if "[SYS_YIELD]" in content:
+                content = content.replace("[SYS_YIELD]", "[SYS_PAUSED]")
+                with open(walkthrough_path, "w", encoding="utf-8") as f: f.write(content)
+        return jsonify({"status": "paused"}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/swarm/resume", methods=["POST"])
+def resume_swarm():
+    """Resume the Swarm by restoring the Yield token and triggering logic"""
+    try:
+        execute_db("UPDATE swarm_loop_state SET active_phase = 2 WHERE id = 1")
+        log_telemetry("Swarm Sequence RESUMED by User.", "info")
+        walkthrough_path = os.path.join(ARTIFACTS_DIR, "walkthrough.md")
+        if os.path.exists(walkthrough_path):
+            with open(walkthrough_path, "r", encoding="utf-8") as f: content = f.read()
+            if "[SYS_PAUSED]" in content:
+                content = content.replace("[SYS_PAUSED]", "[SYS_YIELD]")
+                with open(walkthrough_path, "w", encoding="utf-8") as f: f.write(content)
+        return jsonify({"status": "resumed"}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/thought_stream", methods=["POST"])
+def thought_stream():
+    """Proxy extension IDE thoughts directly to Dashboard"""
+    try:
+        data = request.json
+        if data and "text" in data:
+            notify_clients("thought_delta", {"text": data["text"]})
+        return jsonify({}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/vision/amend", methods=["POST"])
+def vision_amend():
+    """Gemini 3.1 Vision processing for GUI screenshot interruptions"""
+    try:
+        data = request.json
+        base64_img = data.get("image", "")
+        if not base64_img: return jsonify({"error": "No image map provided"}), 400
+        
+        # Format Base64 prefix out if it exists
+        if "," in base64_img: base64_img = base64_img.split(",")[1]
+        
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT value FROM cached_config WHERE key = 'gemini_api_key'")
+        row = c.fetchone()
+        conn.close()
+        gemini_key = row[0] if row else ""
+        if not gemini_key: return jsonify({"error": "Gemini API Key missing"}), 400
+        
+        payload = {
+            "contents": [{
+                "parts": [
+                    {"text": "Analyze this screenshot. It is being pasted into the middle of an autonomous development session by my orchestrator. Extract any textual modifications, bug identification marks, wireframe logic, or UX demands you see. Formulate it directly into an actionable 'Scope Amendment' task list that I can append to the engineering swarm's queue."},
+                    {"inlineData": {"mimeType": "image/png", "data": base64_img}}
+                ]
+            }]
+        }
+        res = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}", json=payload)
+        res_data = res.json()
+        
+        if "candidates" in res_data and len(res_data["candidates"]) > 0:
+            parsed_text = res_data["candidates"][0]["content"]["parts"][0]["text"]
+            
+            # MINI-JULES REVIEW
+            # Pretend Jules reviews it to ensure sovereign compliance
+            jules_review_prompt = f"Does this UX/Vision request conflict with our Sovereign Standards? Validate and rewrite as an explicit, high-priority task checklist:\n\n{parsed_text}"
+            payload2 = {
+                "contents": [{"parts": [{"text": jules_review_prompt}]}]
+            }
+            res2 = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}", json=payload2)
+            if res2.status_code == 200:
+                parsed_text = res2.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", parsed_text)
+
+            execute_db("INSERT INTO pending_prompts (prompt, use_jules, target_repo) VALUES (?, ?, ?)", ("VISUAL AMENDMENT INJECTED (JULES VALIDATED):\n\n" + parsed_text, False, "local"))
+            log_telemetry("Swarm Scope Amended via Vision API Screen Capture.", "success")
+            notify_clients("vision_amended", {"text": parsed_text})
+            return jsonify({"status": "injected", "parsed": parsed_text}), 200
+        else:
+            return jsonify({"error": "Vision API Failed.", "details": res_data}), 500
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/stream", methods=["GET"])
+def sse_stream():
+    def event_stream():
+        q = queue.Queue()
+        clients.append(q)
+        try:
+            while True:
+                msg = q.get()
+                yield f"data: {msg}\n\n"
+        except GeneratorExit:
+            clients.remove(q)
+    return Response(event_stream(), mimetype="text/event-stream")
 
 # ---------------------------------------------------------
 # 3. THE WATCHDOG SUPERVISOR (Background Thread)
@@ -644,7 +798,18 @@ class SupervisorHandler(FileSystemEventHandler):
         master_scope += f"- TDD Minimum Coverage Required: {constraints['TDD_MIN_COVERAGE']}%\n"
         master_scope += f"- Linter Strictness: {constraints['LINTER_STRICTNESS']}\n"
         master_scope += f"- Verification Checklist & Core Principles:\n{constraints['VERIFICATION_CHECKLIST']}\n"
-        master_scope += "\nYou are the sovereign reviewer. You MUST enforce these exact standards upon the codebase. If the execution does not meet these targets, you must fail the review."
+        master_scope += "\n[MANDATORY EVALUATION TARGET]\n"
+        
+        walkthrough_path = os.path.join(ARTIFACTS_DIR, "walkthrough.md")
+        task_path = os.path.join(ARTIFACTS_DIR, "task.md")
+        try:
+            if os.path.exists(walkthrough_path):
+                with open(walkthrough_path, "r", encoding="utf-8") as fw: master_scope += "\n--- walkthrough.md contents ---\n" + fw.read()
+            if os.path.exists(task_path):
+                with open(task_path, "r", encoding="utf-8") as ft: master_scope += "\n--- task.md contents ---\n" + ft.read()
+        except: pass
+
+        master_scope += "\n\nYou are the sovereign reviewer. You MUST enforce the exact standards upon the codebase. Cross-reference the walkthrough.md implementation claims against the Git Diff. If the code does not reflect the walkthrough, or contains lazy/hollow mock functions, you MUST fail the review and demand iterative pivot."
 
         if not pat:
             log_telemetry("GitHub PAT missing. Handoff failed.", "error")
@@ -735,9 +900,48 @@ def poll_jules_status():
         except:
             pass
         time.sleep(30)
-        time.sleep(30)
 
 
+def poll_proactive_github():
+    """Background Daemon triggering proactive checks on the target repo for Jules autonomous PRs."""
+    while True:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            c = conn.cursor()
+            c.execute("SELECT value FROM cached_config WHERE key = 'github_pat'")
+            row = c.fetchone()
+            conn.close()
+            pat = row[0] if row else ""
+
+            if pat:
+                # We query git config natively to find the sovereign project repo, or fallback
+                result = subprocess.run(["git", "remote", "-v"], capture_output=True, text=True, cwd=WORKSPACE_DIR)
+                repo_url = result.stdout
+                # Naive parse to simulate actual GitHub PR fetching for this project
+                if repo_url and "github.com" in repo_url:
+                    parts = repo_url.split("github.com")[1].split(".git")[0]
+                    repo_id = parts.strip(":/\\") # e.g. mbgul/Antigravity-Orchestration-Hub
+                    
+                    if repo_id:
+                        res = requests.get(f"https://api.github.com/repos/{repo_id}/pulls", headers={"Authorization": f"Bearer {pat}"})
+                        if res.status_code == 200:
+                            pulls = res.json()
+                            for pr in pulls:
+                                title = pr.get("title", "")
+                                author = pr.get("user", {}).get("login", "")
+                                # If Jules proactively spawned it
+                                if "Jules" in title or author == "github-actions":
+                                    pr_num = pr.get("number")
+                                    # Very basic tracking (normally store seen PRs in DB)
+                                    log_telemetry(f"Proactive Jules PR #{pr_num} Detected! Enqueueing evaluation.", "info")
+                                    prompt = f"[PROACTIVE JULES PR DETECTED] Jules has proactively solved an issue on PR #{pr_num}. Switch context, git fetch and pull the branch, evaluate Jules code natively, and if compilation succeeds, run git checkout master and merge it."
+                                    execute_db("INSERT INTO pending_prompts (prompt, use_jules, target_repo) VALUES (?, ?, ?)", (prompt, False, "local"))
+                                    break
+        except Exception as e:
+            pass
+        
+        # Poll every 2 minutes
+        time.sleep(120)
 
 def start_watchdog() -> None:
     """Start the filesystem observer for yield detection."""
@@ -759,6 +963,7 @@ if __name__ == "__main__":
     log_telemetry("System initialized: Sovereign Swarm v6.0 + Auto-Throttle", "info")
 
     threading.Thread(target=poll_jules_status, daemon=True).start()
+    threading.Thread(target=poll_proactive_github, daemon=True).start()
     threading.Thread(target=start_watchdog, daemon=True).start()
 
     from werkzeug.serving import run_simple

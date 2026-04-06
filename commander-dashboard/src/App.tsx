@@ -7,9 +7,10 @@ import './App.css';
 import './QuotaCenter.css';
 import QuotaCenter from './QuotaCenter';
 import SettingsModal from './components/SettingsModal';
+import { MegaStream } from './components/MegaStream';
 import { Settings as SettingsIcon } from 'lucide-react';
 
-interface AgentRecord {
+export interface AgentRecord {
   id: string;
   name: string;
   type: string;
@@ -58,6 +59,24 @@ function App() {
   const [telemetry, setTelemetry] = useState<TelemetryEntry[]>([]);
   const [mutexes, setMutexes] = useState<MutexRecord[]>([]);
   const [activePhase, setActivePhase] = useState<number>(1);
+  const [thoughtStream, setThoughtStream] = useState<string>("");
+  const [showMindStream, setShowMindStream] = useState<boolean>(true);
+  const [activeTab, setActiveTabState] = useState<'dashboard' | 'megastream'>(() => {
+    return window.location.hash.includes('megastream') ? 'megastream' : 'dashboard';
+  });
+
+  const setActiveTab = (tab: 'dashboard' | 'megastream') => {
+    setActiveTabState(tab);
+    window.location.hash = tab === 'dashboard' ? '' : tab;
+  };
+
+  useEffect(() => {
+    const handleHash = () => {
+      setActiveTabState(window.location.hash.includes('megastream') ? 'megastream' : 'dashboard');
+    };
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, []);
 
   const [githubRepos, setGithubRepos] = useState<{name: string, full_name: string}[]>([]);
   const [selectedRepo, setSelectedRepo] = useState("");
@@ -89,55 +108,113 @@ function App() {
   }, [isSettingsOpen]);
 
   useEffect(() => {
+    let active = true;
+    const fetchConfig = { cache: "no-store" as RequestCache };
     const syncDashboard = async () => {
       try {
-        const fetchConfig = { cache: "no-store" as RequestCache };
-        const agentRes = await fetch(`${API_BASE}/api/agents`, fetchConfig);
+        const [agentRes, taskRes, teleRes, mutRes, statusRes] = await Promise.all([
+          fetch(`${API_BASE}/api/agents`, fetchConfig),
+          fetch(`${API_BASE}/api/tasks`, fetchConfig),
+          fetch(`${API_BASE}/api/telemetry`, fetchConfig),
+          fetch(`${API_BASE}/api/mutex`, fetchConfig),
+          fetch(`${API_BASE}/api/swarm/status`, fetchConfig)
+        ]);
+        if (!active) return;
         setAgents(await agentRes.json());
-        
-        const taskRes = await fetch(`${API_BASE}/api/tasks`, fetchConfig);
         setTasks(await taskRes.json());
-        
-        const teleRes = await fetch(`${API_BASE}/api/telemetry`, fetchConfig);
         setTelemetry(await teleRes.json());
-        
-        const mutRes = await fetch(`${API_BASE}/api/mutex`, fetchConfig);
         setMutexes(await mutRes.json());
-        
-        const statusRes = await fetch(`${API_BASE}/api/swarm/status`, fetchConfig);
-        if (statusRes.ok) {
-           const statusData = await statusRes.json();
-           setActivePhase(statusData.active_phase || 1);
-        }
-
+        if (statusRes.ok) setActivePhase((await statusRes.json()).active_phase || 1);
         setIsBackendLive(true);
       } catch {
         setIsBackendLive(false);
       }
     };
-    const poller = setInterval(syncDashboard, 2000);
+    
+    // Initial fetch
     syncDashboard();
-    return () => clearInterval(poller);
+
+    // SSE Real-time Hub Stream
+    const sse = new EventSource(`${API_BASE}/api/stream`);
+    sse.onmessage = (event) => {
+        try {
+            const val = JSON.parse(event.data);
+            if (val.type === 'telemetry') {
+                setTelemetry(prev => [...prev, val.data].slice(-100));
+            } else if (val.type === 'thought_delta') {
+                setThoughtStream(prev => prev + val.data.text);
+                setShowMindStream(true);
+            } else if (val.type === 'phase_change') {
+                setActivePhase(val.data.phase);
+            } else if (val.type === 'vision_amended') {
+                syncDashboard();
+            }
+        } catch(e) {}
+    };
+    sse.onerror = () => {
+        setIsBackendLive(false);
+        sse.close();
+        setTimeout(syncDashboard, 5000);
+    };
+    sse.onopen = () => setIsBackendLive(true);
+
+    // Global Paste Listener (Advantage Lever 1)
+    const handlePaste = async (e: ClipboardEvent) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.startsWith("image/")) {
+                const file = items[i].getAsFile();
+                if (!file) continue;
+                const reader = new FileReader();
+                reader.onload = async (re) => {
+                    if (window.confirm("Image detected! Inject into swarm via Gemini 3.1 Vision Analyzer?")) {
+                        await fetch(`${API_BASE}/api/vision/amend`, {
+                            method: "POST",
+                            headers: {"Content-Type":"application/json"},
+                            body: JSON.stringify({image: re.target?.result})
+                        });
+                    }
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+    };
+    window.addEventListener('paste', handlePaste);
+
+    return () => {
+      active = false;
+      sse.close();
+      window.removeEventListener('paste', handlePaste);
+    };
   }, []);
 
-  /** Dispatch a Megaprompt to the Supervisor for injection. */
-  const handleLaunch = async () => {
-    if (!megaprompt.trim()) return;
-    setIsDeploying(true);
+  /** Dispatch a dynamic payload mapped to a specific agent array, with optional base64 attachments */
+  const handleDispatchAction = async (targetAgent: string, msg: string, files?: {name: string, dataURL: string, type: string}[]) => {
+    if (!msg.trim() && (!files || files.length === 0)) return;
     try {
       await fetch(`${API_BASE}/api/dispatch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
-            prompt: megaprompt, 
+            prompt: msg, 
             use_jules: useJules,
-            target_repo: selectedRepo 
+            target_repo: selectedRepo,
+            target_agent: targetAgent,
+            files: files || []
         })
       });
-      setMegaprompt('');
     } catch (e) {
-      console.error('Dispatch failed:', e);
+      console.error(`Dispatch to ${targetAgent} failed:`, e);
     }
+  };
+
+  /** Dispatch a Global Megaprompt to the Supervisor for injection. */
+  const handleLaunch = async () => {
+    if (!megaprompt.trim()) return;
+    setIsDeploying(true);
+    await handleDispatchAction('global', megaprompt);
+    setMegaprompt('');
     setTimeout(() => setIsDeploying(false), 1000);
   };
 
@@ -232,6 +309,13 @@ function App() {
         ))}
       </div>
 
+      <div style={{display:'flex', gap: '8px', padding: '16px 24px 0 24px'}}>
+        <button onClick={()=>setActiveTab('dashboard')} className={`flow-btn ${activeTab==='dashboard'?'active':''}`}>Tactical Dashboard</button>
+        <button onClick={()=>setActiveTab('megastream')} className={`flow-btn ${activeTab==='megastream'?'active':''}`}>Mega-Stream Workspace</button>
+      </div>
+
+      {activeTab === 'dashboard' ? (
+      <div style={{display: 'flex', gap: '24px', flex: 1, padding: '24px', minHeight: 0}}>
       <aside className="sidebar glass-panel">
         <div className="section-title"><Zap size={14} /> Execution Interface</div>
         <div className="exec-chat-container" style={{ flexGrow: 1, padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '4px', display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', marginBottom: '8px', maxHeight: '30vh' }}>
@@ -327,7 +411,7 @@ function App() {
                 <select 
                   value={selectedRepo} 
                   onChange={e => setSelectedRepo(e.target.value)}
-                  disabled={isInjecting}
+                  disabled={!isBackendLive}
                   style={{ width: '100%', padding: '6px', background: 'rgba(0,0,0,0.5)', border: '1px solid var(--border-color)', color: 'white', borderRadius: '4px', fontSize: '11px' }}
                 >
                   <option value="none">None (Stand-By)</option>
@@ -338,14 +422,33 @@ function App() {
               </div>
           </div>
 
-          <button className="btn-launch" onClick={() => { setIsInjecting(true); handleLaunch(); }} disabled={isInjecting || isDeploying || !isBackendLive} style={{ marginTop: '12px' }}>
-            {isDeploying ? <Hexagon className="animate-spin" /> : <Play size={18} fill="currentColor" />}
-            {isDeploying ? 'DECOMPOSING DAG...' : (isInjecting ? 'LOCKED: SEQUENCE IN PROGRESS' : 'INJECT DIRECTLY TO SWARM')}
-          </button>
-          
-          {isInjecting && (
-             <button onClick={() => { setIsInjecting(false); setMegaprompt(''); }} style={{ marginTop: '8px', width: '100%', padding: '8px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>End Hive Sequence</button>
-          )}
+          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+            <button className="btn-launch" onClick={() => { setIsInjecting(true); handleLaunch(); }} disabled={isDeploying || !isBackendLive} style={{ flex: 1 }}>
+              {isDeploying ? <Hexagon className="animate-spin" /> : <Play size={18} fill="currentColor" />}
+              {isDeploying ? 'DECOMPOSING DAG...' : (activePhase === 0 ? 'LOCKED: PAUSED' : (isInjecting ? 'SEQUENCE IN PROGRESS' : 'INJECT DIRECTLY TO SWARM'))}
+            </button>
+            <button onClick={async () => { 
+                try {
+                   if (activePhase === 0) {
+                       await fetch(`${API_BASE}/api/swarm/resume`, { method: 'POST' });
+                       setIsInjecting(true);
+                   } else {
+                       await fetch(`${API_BASE}/api/swarm/pause`, { method: 'POST' });
+                   }
+                } catch(e) {}
+            }} style={{ padding: '0 16px', background: activePhase === 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(234, 179, 8, 0.1)', color: activePhase === 0 ? '#10b981' : '#eab308', border: `1px solid ${activePhase === 0 ? 'rgba(16, 185, 129, 0.3)' : 'rgba(234, 179, 8, 0.3)'}`, borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>
+             {activePhase === 0 ? 'RESUME' : 'PAUSE'}
+            </button>
+            <button onClick={async () => { 
+                setIsInjecting(false); 
+                setMegaprompt(''); 
+                try {
+                   await fetch(`${API_BASE}/api/swarm/halt`, { method: 'POST' });
+                } catch(e) {}
+            }} style={{ padding: '0 16px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }} title="Hard Stop / Purge Queue">
+             HALT
+            </button>
+          </div>
         </div>
 
         <div className="section-title" style={{ marginTop: '24px' }}><Network size={14} /> Global Agent Hive</div>
@@ -401,6 +504,17 @@ function App() {
                            )}
                         </select>
                      </div>
+                     <div style={{ marginTop: '12px' }} onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
+                        <strong>Direct Message Protocol:</strong>
+                        <div style={{display:'flex', gap:'4px', marginTop:'4px'}}>
+                           <input type="text" id={`dm-${ag.id}`} placeholder={`Message ${ag.name}...`} style={{flex:1, padding:'4px', fontSize:'10px', background:'rgba(0,0,0,0.5)', border:'1px solid var(--border-color)', color:'white', borderRadius:'2px'}} />
+                           <button onClick={(e) => {
+                             e.stopPropagation();
+                             const input = document.getElementById(`dm-${ag.id}`) as HTMLInputElement;
+                             if(input && input.value) { handleDispatchAction(ag.id, input.value); input.value = ''; }
+                           }} style={{padding:'4px 8px', background:'var(--accent-primary)', border:'1px solid rgba(255,255,255,0.2)', color:'#fff', textShadow: '0 1px 2px rgba(0,0,0,0.8)', fontSize:'10px', fontWeight:'bold', borderRadius:'2px', cursor:'pointer'}}>SEND</button>
+                        </div>
+                     </div>
                   </div>
                 )}
                 
@@ -450,6 +564,15 @@ function App() {
             </ReactFlow>
           </div>
         )}
+        {showMindStream && thoughtStream && (
+           <div style={{position: 'fixed', bottom: 20, right: 350, width: 400, height: 300, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(10px)', border: '1px solid var(--accent-primary)', borderRadius: 12, padding: 12, zIndex: 9999, overflow: 'auto', display: 'flex', flexDirection: 'column'}}>
+               <div style={{display:'flex', justifyContent:'space-between', marginBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 4}}>
+                  <span style={{fontSize: 12, fontWeight: 'bold', color: 'var(--accent-primary)'}}>Antigravity Live Stream (CDP)</span>
+                  <button onClick={() => setShowMindStream(false)} style={{background:'transparent', border:'none', color:'white', cursor:'pointer'}}>&times;</button>
+               </div>
+               <div style={{flex: 1, whiteSpace:'pre-wrap', fontSize: 11, color: '#bbb', overflowY: 'auto', fontFamily: 'monospace'}}>{thoughtStream.length > 3000 ? thoughtStream.slice(-3000) : thoughtStream}</div>
+           </div>
+        )}
       </main>
 
       <aside className="right-panel glass-panel">
@@ -483,6 +606,12 @@ function App() {
           {!isBackendLive && <div className="log-line"><span className="log-time">[{new Date().toLocaleTimeString()}]</span> <span className="log-error">Awaiting Supervisor Connection...</span></div>}
         </div>
       </aside>
+      </div>
+      ) : (
+        <div style={{flex: 1, overflow: 'hidden'}}>
+            <MegaStream thoughtStream={thoughtStream} onDispatchAction={handleDispatchAction} agents={agents} />
+        </div>
+      )}
 
       <SettingsModal 
         isOpen={isSettingsOpen} 

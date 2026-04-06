@@ -1134,6 +1134,49 @@ python3 -c
 echo -e
 echo
 Get-NetTCPConnection
+git add
+git am
+git archive
+git bisect
+git blame
+git branch
+git bundle
+git checkout
+git cherry-pick
+git citool
+git clean
+git clone
+git commit
+git describe
+git diff
+git fetch
+git format-patch
+git gc
+git grep
+git gui
+git init
+git log
+git merge
+git mv
+git notes
+git pull
+git push
+git range-diff
+git rebase
+git reset
+git restore
+git revert
+git rm
+git shortlog
+git show
+git sparse-checkout
+git stash
+git status
+git submodule
+git switch
+git tag
+git worktree
+git config
 >
 >>
 |
