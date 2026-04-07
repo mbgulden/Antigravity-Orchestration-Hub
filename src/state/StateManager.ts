@@ -38,6 +38,8 @@ export class StateManager {
     private _onDidChangeTelemetry = new vscode.EventEmitter<any[]>();
     public readonly onDidChangeTelemetry = this._onDidChangeTelemetry.event;
 
+    private _cachedStats: AutoContinueStats | null = null;
+
     constructor(context: vscode.ExtensionContext) {
         this._context = context;
         this._isActive = this._context.globalState.get<boolean>(this.STATE_KEY, false);
@@ -91,6 +93,10 @@ export class StateManager {
      * @returns {AutoContinueStats} The parsed statistics object.
      */
     private _getInitializedStats(): AutoContinueStats {
+        if (this._cachedStats) {
+            return { ...this._cachedStats };
+        }
+
         const wsPath = this._getWorkspaceDataPath();
         let stats: any = null;
 
@@ -118,7 +124,8 @@ export class StateManager {
         // Scrub out legacy lineageMap if migrating
         if (stats.lineageMap !== undefined) delete stats.lineageMap;
 
-        return stats as AutoContinueStats;
+        this._cachedStats = stats as AutoContinueStats;
+        return { ...this._cachedStats };
     }
 
     /**
@@ -126,17 +133,15 @@ export class StateManager {
      * @param {AutoContinueStats} stats - The stats to save
      */
     private _saveStats(stats: AutoContinueStats): void {
+        this._cachedStats = { ...stats };
         const wsPath = this._getWorkspaceDataPath();
         if (wsPath) {
-            try {
-                const dir = path.dirname(wsPath);
-                if (!fs.existsSync(dir)) {
-                    fs.mkdirSync(dir, { recursive: true });
-                }
-                fs.writeFileSync(wsPath, JSON.stringify(stats, null, 2), 'utf8');
-            } catch (error: any) {
+            const dir = path.dirname(wsPath);
+            fs.promises.mkdir(dir, { recursive: true }).then(() => {
+                return fs.promises.writeFile(wsPath, JSON.stringify(stats, null, 2), 'utf8');
+            }).catch(error => {
                 console.error('[Auto-Continue] Failed to write workspace stats', error);
-            }
+            });
         }
 
         // Always mirror to globalState to maintain backward compatibility and fallback

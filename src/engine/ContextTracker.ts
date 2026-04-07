@@ -48,6 +48,7 @@ export class ContextTracker {
     private _heartbeatTimer: NodeJS.Timeout | null = null;
     private _workspaceName: string = "Unknown Workspace";
     private _workspacePath: string = "";
+    private _sessionPathCache: string | null = null;
 
     // Stability Tracking
     private _lastTokenIncreaseTime: number = Date.now();
@@ -117,28 +118,25 @@ export class ContextTracker {
     private _writeHeartbeat() {
         if (!this._stateManager.isActive || !this._workspacePath) return;
 
-        try {
+        if (!this._sessionPathCache) {
             const homeDir = process.env.USERPROFILE || process.env.HOME || '';
             const sessionsDir = path.join(homeDir, '.gemini', 'antigravity', 'active_sessions');
-
-            if (!fs.existsSync(sessionsDir)) {
-                fs.mkdirSync(sessionsDir, { recursive: true });
-            }
-
             const hash = crypto.createHash('md5').update(this._workspacePath).digest('hex');
-            const sessionPath = path.join(sessionsDir, `${hash}.json`);
+            this._sessionPathCache = path.join(sessionsDir, `${hash}.json`);
 
-            const heartbeat: AgentHeartbeat = {
-                workspaceName: this._workspaceName,
-                workspacePath: this._workspacePath,
-                healthPct: Math.round(this.getHealthPercentage() * 100),
-                timestamp: Date.now()
-            };
-
-            fs.writeFileSync(sessionPath, JSON.stringify(heartbeat, null, 2), 'utf8');
-        } catch (e) {
-            console.error('[ContextTracker] Error writing session heartbeat:', e);
+            // Ensure directory exists asynchronously just once
+            fs.promises.mkdir(sessionsDir, { recursive: true }).catch(console.error);
         }
+
+        const heartbeat: AgentHeartbeat = {
+            workspaceName: this._workspaceName,
+            workspacePath: this._workspacePath,
+            healthPct: Math.round(this.getHealthPercentage() * 100),
+            timestamp: Date.now()
+        };
+
+        fs.promises.writeFile(this._sessionPathCache, JSON.stringify(heartbeat, null, 2), 'utf8')
+            .catch(e => console.error('[ContextTracker] Error writing session heartbeat:', e));
     }
 
     private _startHeartbeat() {
@@ -225,7 +223,11 @@ export class ContextTracker {
 
         this._tokenHistory.push({ timestamp: Date.now(), tokens: this._currentTokenCount });
         const fifteenMinsAgo = Date.now() - (15 * 60 * 1000);
-        this._tokenHistory = this._tokenHistory.filter(pt => pt.timestamp > fifteenMinsAgo);
+
+        // Use an efficient in-place shift instead of allocating a new array via filter on every keystroke
+        while (this._tokenHistory.length > 0 && this._tokenHistory[0].timestamp <= fifteenMinsAgo) {
+            this._tokenHistory.shift();
+        }
 
         this._onDidChangeHealth.fire(this.getHealthPercentage());
         this._writeHeartbeat();
