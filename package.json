@@ -126,7 +126,8 @@
         "vscode:prepublish": "echo 'Bypassed prepublish'",
         "compile": "tsc -noEmit",
         "watch": "node esbuild.config.mjs --watch",
-        "package": "node esbuild.config.mjs --production && npx @vscode/vsce package",
+        "dashboard:build": "cd commander-dashboard && npm install && npm run build",
+        "package": "npm run dashboard:build && node esbuild.config.mjs --production && npx @vscode/vsce package",
         "build": "node esbuild.config.mjs --production",
         "version:patch": "npm version patch",
         "version:minor": "npm version minor",
@@ -136,20 +137,18 @@
         "dev:mode": "powershell -ExecutionPolicy Bypass -File .\\dev_mode.ps1",
         "test": "echo \"Error: no test specified\" && exit 1"
     },
-    "dependencies": {
-        "@types/react": "^19.2.14",
-        "@types/react-dom": "^19.2.3",
-        "@types/ws": "^8.18.1",
-        "react": "^19.2.4",
-        "react-dom": "^19.2.4",
-        "tiktoken": "^1.0.14",
-        "ws": "^8.19.0"
-    },
+    "dependencies": {},
     "devDependencies": {
         "@types/mocha": "^10.0.10",
         "@types/node": "^20.10.0",
+        "@types/react": "^19.2.14",
+        "@types/react-dom": "^19.2.3",
         "@types/vscode": "^1.85.0",
+        "@types/ws": "^8.18.1",
         "esbuild": "^0.20.0",
-        "typescript": "^5.3.3"
+        "react": "^19.2.4",
+        "react-dom": "^19.2.4",
+        "typescript": "^5.3.3",
+        "ws": "^8.19.0"
     }
 }

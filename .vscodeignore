@@ -6,6 +6,9 @@ src/**
 **/*.ts
 **/*.map
 
+# Node modules — esbuild bundles all runtime deps into dist/extension.js
+node_modules/**
+
 .instructions/**
 ovsx_publish_output.txt
 ovsx_publish_utf8.txt
@@ -40,3 +43,18 @@ tsc_*.json
 commands_to_test.json
 test.py
 test_vsce.py
+
+# Redundant dashboard source files (dist/ already has the build)
+commander-dashboard/src/**
+commander-dashboard/public/**
+commander-dashboard/tsconfig*.json
+commander-dashboard/eslint.config.js
+commander-dashboard/package-lock.json
+commander-dashboard/error.log
+commander-dashboard/README.md
+commander-dashboard/.gitignore
+commander-dashboard/index.html
+
+# Duplicate/temp image assets
+assets/banner - Copy.png
+assets/icon - Copy.png

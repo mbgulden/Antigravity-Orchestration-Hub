@@ -31,7 +31,7 @@ async function main() {
         bundle: true,
         format: 'cjs',
         minify: production,
-        drop: production ? ['console'] : [],
+        drop: production ? ['debugger'] : [],
         sourcemap: !production,
         sourcesContent: false,
         platform: 'node',

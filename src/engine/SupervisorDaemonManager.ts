@@ -1,11 +1,13 @@
 import * as vscode from 'vscode';
 import * as cp from 'child_process';
 import * as path from 'path';
+import * as http from 'http';
+import * as fs from 'fs';
 
 export class SupervisorDaemonManager {
     private _context: vscode.ExtensionContext;
     private _pythonDaemonProc?: cp.ChildProcess;
-    private _reactDashboardProc?: cp.ChildProcess;
+    private _reactServer?: http.Server;
     private _isShuttingDown: boolean = false;
 
     constructor(context: vscode.ExtensionContext) {
@@ -15,7 +17,7 @@ export class SupervisorDaemonManager {
     public start() {
         this._isShuttingDown = false;
         this.spawnPythonDaemon();
-        this.spawnReactDashboard();
+        this.startStaticServer();
     }
 
     private spawnPythonDaemon() {
@@ -40,16 +42,59 @@ export class SupervisorDaemonManager {
         });
     }
 
-    private spawnReactDashboard() {
+    private startStaticServer() {
         if (this._isShuttingDown) return;
 
-        const dashboardDir = path.join(this._context.extensionPath, 'commander-dashboard');
-        // In OS native terminal to allow vite to act normally (use shell: true for npm paths)
-        this._reactDashboardProc = cp.spawn('npm', ['run', 'dev'], { cwd: dashboardDir, shell: true });
+        const dashboardDistDir = path.join(this._context.extensionPath, 'commander-dashboard', 'dist');
+        if (!fs.existsSync(dashboardDistDir)) {
+            console.error('[Daemon] Dashboard static files missing! Verify commander-dashboard/dist exists.');
+            return;
+        }
 
-        this._reactDashboardProc.on('close', (code) => {
-             this._reactDashboardProc = undefined;
-             // We do NOT resuscitate the dashboard aggressively to avoid infinite port crash loops
+        const mimeTypes: { [key: string]: string } = {
+            '.html': 'text/html',
+            '.js': 'text/javascript',
+            '.css': 'text/css',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.svg': 'image/svg+xml',
+            '.json': 'application/json'
+        };
+
+        this._reactServer = http.createServer((req, res) => {
+            let urlPath = req.url || '/';
+            if (urlPath === '/') urlPath = '/index.html';
+            
+            let filePath = path.join(dashboardDistDir, urlPath);
+            
+            // Basic security against directory traversal
+            if (!filePath.startsWith(dashboardDistDir)) {
+                res.writeHead(403);
+                res.end();
+                return;
+            }
+
+            // SPA catch-all
+            if (!fs.existsSync(filePath)) {
+                filePath = path.join(dashboardDistDir, 'index.html');
+            }
+
+            const extname = path.extname(filePath).toLowerCase();
+            const contentType = mimeTypes[extname] || 'application/octet-stream';
+
+            fs.readFile(filePath, (error, content) => {
+                if (error) {
+                    res.writeHead(500);
+                    res.end(`Server Error: ${error.code}\n`);
+                } else {
+                    res.writeHead(200, { 'Content-Type': contentType });
+                    res.end(content, 'utf-8');
+                }
+            });
+        });
+
+        this._reactServer.listen(5174, 'localhost', () => {
+            console.log('[SupervisorDaemonManager] Static dashboard server running at http://localhost:5174');
         });
     }
 
@@ -59,8 +104,8 @@ export class SupervisorDaemonManager {
         if (this._pythonDaemonProc) {
             this._pythonDaemonProc.kill('SIGTERM');
         }
-        if (this._reactDashboardProc) {
-            this._reactDashboardProc.kill('SIGTERM');
+        if (this._reactServer) {
+            this._reactServer.close();
         }
     }
 }

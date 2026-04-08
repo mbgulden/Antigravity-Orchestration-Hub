@@ -3,7 +3,6 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { StateManager } from '../state/StateManager';
-import { get_encoding, Tiktoken } from 'tiktoken';
 import { AntigravityAPI } from './AntigravityAPI';
 
 export interface BudgetProjection {
@@ -22,6 +21,15 @@ export interface AgentHeartbeat {
     timestamp: number;
 }
 
+/**
+ * Estimates token count from plain text using a heuristic ratio.
+ * Industry standard approximation: ~4 characters per token for English text.
+ * This eliminates the 5.5 MB tiktoken WASM dependency that caused VSIX activation failures.
+ */
+function estimateTokenCount(text: string): number {
+    return Math.ceil(text.length / 4);
+}
+
 export class ContextTracker {
     private _stateManager: StateManager;
     private _currentTokenCount: number = 0;
@@ -34,7 +42,6 @@ export class ContextTracker {
     private _subTokenLimit: number = 2000000;
     private _apiDailyBudget: number = 5.0;
 
-    private _tokenizer: Tiktoken | null = null;
     private _disposables: vscode.Disposable[] = [];
 
     private _onDidChangeHealth = new vscode.EventEmitter<number>();
@@ -60,13 +67,6 @@ export class ContextTracker {
         if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
             this._workspaceName = vscode.workspace.workspaceFolders[0].name;
             this._workspacePath = vscode.workspace.workspaceFolders[0].uri.fsPath;
-        }
-
-        try {
-            // We use cl100k_base which is standard for GPT-4/Claude 3 token estimations
-            this._tokenizer = get_encoding("cl100k_base");
-        } catch (e) {
-            console.error('[ContextTracker] Failed to initialize tiktoken:', e);
         }
 
         this.loadConfig();
@@ -187,31 +187,11 @@ export class ContextTracker {
     }
 
     /**
-     * Parses a string of text and adds its precise token count to the tracker.
+     * Parses a string of text and adds its estimated token count to the tracker.
+     * Uses a pure-JS heuristic (~4 chars/token) to avoid WASM dependencies.
      */
     public registerTokensFromText(text: string): void {
-        const MAX_SYNC_CHARS = 50000;
-        let addedTokens = 0;
-
-        if (!this._tokenizer) {
-            addedTokens = Math.ceil(text.length / 4);
-        } else {
-            try {
-                if (text.length > MAX_SYNC_CHARS) {
-                    const safeChunk = text.substring(0, MAX_SYNC_CHARS);
-                    const exactTokens = this._tokenizer.encode(safeChunk);
-                    const remainingChars = text.length - MAX_SYNC_CHARS;
-                    const estimatedTokens = Math.ceil(remainingChars / 4);
-                    addedTokens = exactTokens.length + estimatedTokens;
-                } else {
-                    const tokens = this._tokenizer.encode(text);
-                    addedTokens = tokens.length;
-                }
-            } catch (e) {
-                console.error('[ContextTracker] Token encoding error:', e);
-                addedTokens = Math.ceil(text.length / 4);
-            }
-        }
+        const addedTokens = estimateTokenCount(text);
 
         this._currentTokenCount += addedTokens;
 
@@ -384,9 +364,6 @@ export class ContextTracker {
             this._heartbeatTimer = null;
         }
         this._onDidChangeHealth.dispose();
-        if (this._tokenizer) {
-            this._tokenizer.free();
-        }
         for (const d of this._disposables) {
             d.dispose();
         }

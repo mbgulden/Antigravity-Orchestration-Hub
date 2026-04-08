@@ -251,9 +251,7 @@ export function activate(context: vscode.ExtensionContext) {
     
     // Orchestration Hub URL Opener
     const openOrchestrationHubCommand = vscode.commands.registerCommand('auto-continue.openOrchestrationHub', () => {
-        const isDev = context.extensionMode === vscode.ExtensionMode.Development;
-        const port = isDev ? 5174 : 5173;
-        vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${port}`));
+        vscode.env.openExternal(vscode.Uri.parse(`http://localhost:5174`));
     });
 
     // Native Supersmooth Patcher
@@ -379,23 +377,7 @@ export function activate(context: vscode.ExtensionContext) {
 
             context.subscriptions.push({ dispose: () => clearInterval(syncInterval) });
             
-            // Automatic Dependency Checker for the React Dashboard
-            const dashboardDir = path.join(context.extensionPath, 'commander-dashboard');
-            const nodeModulesDir = path.join(dashboardDir, 'node_modules');
-            if (!fs.existsSync(nodeModulesDir)) {
-                vscode.window.showWarningMessage(
-                    "Antigravity Hub: The React Swarm Dashboard is missing its Node.js dependencies. Do you want to automatically install them now?",
-                    "Install Dependencies", "Cancel"
-                ).then(selection => {
-                    if (selection === "Install Dependencies") {
-                        const term = vscode.window.createTerminal("Antigravity Dashboard Setup");
-                        term.show();
-                        term.sendText(`cd "${dashboardDir}"`);
-                        term.sendText("npm install");
-                    }
-                });
-            }
-
+            
             // Automatically check CDP connection state lazily for the UI but ignore multi-window limitations
             setInterval(async () => {
                 const status = await cdpHandler.checkCDPStatus();
