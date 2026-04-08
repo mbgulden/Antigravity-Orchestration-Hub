@@ -24,6 +24,7 @@ Example Repositories/**
 # Research docs and scratch files don't belong in the shipped extension
 .agents/knowledge/**
 .agents/skills/**
+!.agents/skills/native_supersmooth_patcher/**
 .agents/workflows/**
 .agent/**
 Report-*.md
