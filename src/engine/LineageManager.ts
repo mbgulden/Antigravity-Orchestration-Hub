@@ -120,7 +120,7 @@ export class LineageManager {
             try {
                 const stats = fs.statSync(folderPath);
                 lastModifiedMs = stats.mtimeMs;
-            } catch (e) { }
+            } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
 
             // Heuristic 1: Is it completed?
             if (fs.existsSync(walkPath)) {
@@ -132,7 +132,7 @@ export class LineageManager {
                     const content = fs.readFileSync(walkPath, 'utf8');
                     const match = content.match(/^#\s+(.+)$/m);
                     if (match && match[1]) title = match[1].trim();
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
             // Heuristic 2: Is it in progress?
             else if (fs.existsSync(taskPath)) {
@@ -157,7 +157,7 @@ export class LineageManager {
                     } else {
                         status = 'Needs Input';
                     }
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
             // Heuristic 3: Planning Phase
             else if (fs.existsSync(planPath)) {
@@ -166,7 +166,7 @@ export class LineageManager {
                     const content = fs.readFileSync(planPath, 'utf8');
                     const match = content.match(/^#\s+(?:Objective:\s+)?(.+)$/m);
                     if (match && match[1]) title = match[1].trim();
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
 
             const idleMins = Math.round((now - lastModifiedMs) / 60000);

@@ -86,12 +86,29 @@ export class JulesExecutor {
             
             await this._executeShellCommand(cwd, 'git push');
             
+            // Phase 4: Construct Full Execution Payload from deductive log vectors
+            let decisionContext = "";
+            const artifactsDir = path.join(cwd, '.agents', 'artifacts');
+            const decisionLogPath = path.join(artifactsDir, 'decision_log.md');
+            
+            if (fs.existsSync(decisionLogPath)) {
+                decisionContext = fs.readFileSync(decisionLogPath, 'utf8').trim();
+                // Clean the log to prevent bleeding context into entirely isolated future sessions
+                fs.writeFileSync(decisionLogPath, '', 'utf8');
+            }
+
+            let promptPayload = contract.taskDescription;
+            if (decisionContext) {
+                promptPayload += `\n\n[PRIOR AGENT DECISION LOG]\n${decisionContext}`;
+            }
+
+            // Scrub the prompt so we don't break the OS exec string (quotes, tabs, and newlines)
+            const safePrompt = promptPayload.replace(/"/g, '\\"').replace(/\n/g, ' ').replace(/\r/g, ' ').replace(/\t/g, ' ');
+            
             // Step 2: Spawn Jules Remote worker 
             this._broadcastStream(contract.threadId, contract.role, 'Spawning Remote Cloud Session...');
             this._updateSwarmDashboard(`Executing 'jules remote new' with task definition...`);
             
-            // For security, escape quotes in the prompt
-            const safePrompt = contract.taskDescription.replace(/"/g, '\\"');
             const julesRes = await this._executeShellCommand(cwd, `jules remote new --repo . --session "${safePrompt}"`);
             
             // Expected stdout: Session spawned! Session ID: sub-task-xyz

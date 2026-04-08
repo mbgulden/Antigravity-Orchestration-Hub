@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
-import * as path from 'path';
-import * as fs from 'fs';
+import * as http from 'http';
 
 /**
  * Interface representing the structure of tracked statistics.
@@ -19,7 +18,8 @@ export interface AutoContinueStats {
 
 /**
  * StateManager handles the persistence of extension state and statistics.
- * It writes statistics to the active workspace folder to ensure multi-environment sync.
+ * It strictly proxies requests into the Antigravity local Python Supervisor Daemon
+ * running on http://127.0.0.1:5001.
  */
 export class StateManager {
     private _isActive: boolean = false;
@@ -38,9 +38,41 @@ export class StateManager {
     private _onDidChangeTelemetry = new vscode.EventEmitter<any[]>();
     public readonly onDidChangeTelemetry = this._onDidChangeTelemetry.event;
 
+    // Optimistic cache for synchronous downstream consumers
+    private _statsCache: AutoContinueStats = {
+        files: 0, commands: 0, recoveries: 0, handoffs: 0, lastResetDate: Date.now(),
+        budgetCumulativeTokens: 0, budgetWindowStart: Date.now()
+    };
+
     constructor(context: vscode.ExtensionContext) {
         this._context = context;
         this._isActive = this._context.globalState.get<boolean>(this.STATE_KEY, false);
+        this.syncWithDaemon();
+    }
+
+    /**
+     * Executes a native node http request to prevent cross-platform fetch API issues.
+     */
+    private _doProxyFetch(path: string, method: string = 'GET', data?: any): Promise<any> {
+        return new Promise((resolve, reject) => {
+            const req = http.request(`http://127.0.0.1:5001${path}`, {
+                method,
+                headers: data ? { 'Content-Type': 'application/json' } : {}
+            }, res => {
+                let body = '';
+                res.on('data', chunk => body += chunk);
+                res.on('end', () => {
+                    if (res.statusCode === 200 || res.statusCode === 201) {
+                        try { resolve(JSON.parse(body)); } catch(e) { resolve(body); }
+                    } else {
+                        reject(new Error(`Daemon sync failed: HTTP ${res.statusCode}`));
+                    }
+                });
+            });
+            req.on('error', reject);
+            if (data) req.write(JSON.stringify(data));
+            req.end();
+        });
     }
 
     /**
@@ -74,75 +106,18 @@ export class StateManager {
     }
 
     /**
-     * Gets the workspace path for the stats JSON file
-     * @returns {string | null} Absolute path to the stats file, or null if no workspace.
+     * Pulls the exact SQL row from the daemon
      */
-    private _getWorkspaceDataPath(): string | null {
-        const workspaceFolders = vscode.workspace.workspaceFolders;
-        if (!workspaceFolders || workspaceFolders.length === 0) {
-            return null;
-        }
-        return path.join(workspaceFolders[0].uri.fsPath, '.antigravity', 'autoContinueStats.json');
-    }
-
-    /**
-     * Initializes stats payload if migrating from older versions
-     * Retrieves from workspace storage if available, failing back to globalState
-     * @returns {AutoContinueStats} The parsed statistics object.
-     */
-    private _getInitializedStats(): AutoContinueStats {
-        const wsPath = this._getWorkspaceDataPath();
-        let stats: any = null;
-
-        if (wsPath && fs.existsSync(wsPath)) {
-            try {
-                const raw = fs.readFileSync(wsPath, 'utf8');
-                stats = JSON.parse(raw);
-            } catch (error: any) {
-                console.error('[Auto-Continue] Failed to read workspace stats', error);
+    public async syncWithDaemon(): Promise<void> {
+        try {
+            const payload = await this._doProxyFetch('/api/stats');
+            if (payload && payload.hasOwnProperty("files")) {
+                this._statsCache = payload as AutoContinueStats;
+                this._onDidChangeStats.fire(this._statsCache);
             }
+        } catch (e) {
+            console.error('[Auto-Continue] Failed to sync with Sovereign Daemon SQLite API.', e);
         }
-
-        if (!stats) {
-            stats = this._context.globalState.get('autoContinue.stats', {
-                files: 0, commands: 0, recoveries: 0, handoffs: 0, lastResetDate: Date.now(),
-                budgetCumulativeTokens: 0, budgetWindowStart: Date.now()
-            });
-        }
-
-        // Migrations
-        if (stats.handoffs === undefined) stats.handoffs = 0;
-        if (stats.budgetCumulativeTokens === undefined) stats.budgetCumulativeTokens = 0;
-        if (stats.budgetWindowStart === undefined) stats.budgetWindowStart = Date.now();
-
-        // Scrub out legacy lineageMap if migrating
-        if (stats.lineageMap !== undefined) delete stats.lineageMap;
-
-        return stats as AutoContinueStats;
-    }
-
-    /**
-     * Saves the statistics to both the workspace and globalState
-     * @param {AutoContinueStats} stats - The stats to save
-     */
-    private _saveStats(stats: AutoContinueStats): void {
-        const wsPath = this._getWorkspaceDataPath();
-        if (wsPath) {
-            try {
-                const dir = path.dirname(wsPath);
-                if (!fs.existsSync(dir)) {
-                    fs.mkdirSync(dir, { recursive: true });
-                }
-                fs.writeFileSync(wsPath, JSON.stringify(stats, null, 2), 'utf8');
-            } catch (error: any) {
-                console.error('[Auto-Continue] Failed to write workspace stats', error);
-            }
-        }
-
-        // Always mirror to globalState to maintain backward compatibility and fallback
-        this._context.globalState.update('autoContinue.stats', stats);
-
-        this._onDidChangeStats.fire(stats);
     }
 
     /**
@@ -150,20 +125,24 @@ export class StateManager {
      * @param {'files' | 'commands' | 'recoveries' | 'handoffs'} category
      */
     public incrementStat(category: 'files' | 'commands' | 'recoveries' | 'handoffs'): void {
-        const stats = this._getInitializedStats();
-
-        // Reset weekly ROI if more than 7 days passed
+        // Reset weekly ROI if more than 7 days passed natively
         const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-        if (Date.now() - stats.lastResetDate > SEVEN_DAYS_MS) {
-            stats.files = 0;
-            stats.commands = 0;
-            stats.recoveries = 0;
-            stats.handoffs = 0;
-            stats.lastResetDate = Date.now();
+        if (Date.now() - this._statsCache.lastResetDate > SEVEN_DAYS_MS) {
+            this._statsCache.files = 0;
+            this._statsCache.commands = 0;
+            this._statsCache.recoveries = 0;
+            this._statsCache.handoffs = 0;
+            this._statsCache.lastResetDate = Date.now();
         }
 
-        stats[category] += 1;
-        this._saveStats(stats);
+        // Optimistic update
+        this._statsCache[category] += 1;
+        this._onDidChangeStats.fire(this._statsCache);
+
+        // Async dispatch
+        this._doProxyFetch('/api/stats/increment', 'POST', { category }).catch(err => {
+            console.error('[Auto-Continue] SQLite proxy increment failed', err);
+        });
     }
 
     /**
@@ -171,27 +150,31 @@ export class StateManager {
      * This is called continuously by ContextTracker.
      */
     public updateBudgetTokens(addedTokens: number, refreshWindowHours: number): void {
-        const stats = this._getInitializedStats();
-
         const REFRESH_MS = refreshWindowHours * 60 * 60 * 1000;
         const now = Date.now();
 
-        // If we have surpassed the refresh window, reset the tokens and start a new window
-        if (now - stats.budgetWindowStart > REFRESH_MS) {
-            stats.budgetCumulativeTokens = 0;
-            stats.budgetWindowStart = now;
+        // Optimistic update
+        if (now - this._statsCache.budgetWindowStart > REFRESH_MS) {
+            this._statsCache.budgetCumulativeTokens = 0;
+            this._statsCache.budgetWindowStart = now;
         }
+        this._statsCache.budgetCumulativeTokens += addedTokens;
+        this._onDidChangeStats.fire(this._statsCache);
 
-        stats.budgetCumulativeTokens += addedTokens;
-        this._saveStats(stats);
+        // Async dispatch
+        this._doProxyFetch('/api/stats/budget', 'POST', { addedTokens, refreshWindowHours })
+            .then(() => this.syncWithDaemon()) // Pull real SQL truth
+            .catch(err => {
+                console.error('[Auto-Continue] SQLite proxy budget tracking failed', err);
+            });
     }
 
     /**
-     * Retrieves the current tracking stats
+     * Retrieves the optimistic tracking stats synchronously for core systems
      * @returns {AutoContinueStats} The stats object
      */
     public getStats(): AutoContinueStats {
-        return this._getInitializedStats();
+        return this._statsCache;
     }
 
     public dispose() {

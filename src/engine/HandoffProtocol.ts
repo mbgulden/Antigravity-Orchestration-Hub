@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { exec } from 'child_process';
+import * as http from 'http';
 import { StateManager } from '../state/StateManager';
 import { ContextTracker } from './ContextTracker';
 import { LineageManager } from './LineageManager';
@@ -109,7 +110,7 @@ export class HandoffProtocol {
             // Trigger the auto-git snapshot BEFORE the agent blows away the context
             await this.captureGitSnapshot(rootPath, timestampIdentifier);
 
-            const overridePrompt = `[SYSTEM NOTE] You are approaching your context window limit and a graceful handoff has been initiated. Please wrap up your current step. You must summarize all completed work, your current state, remaining tasks, and required file paths. YOU MUST SAVE THIS SUMMARY using your file-writing tools to a new file named \`${uniqueFilename}\` in the root of the workspace. When you are finished, you MUST execute the command: curl.exe -X POST http://localhost:5001/api/cdp/force-yield -H "Content-Type: application/json" -d "{\\"status\\":\\"success\\"}"`;
+            const overridePrompt = `[SYSTEM NOTE] You are approaching your context window limit and a graceful handoff has been initiated. Please wrap up your current step. You must summarize all completed work, your current state, remaining tasks, and required file paths. YOU MUST SAVE THIS SUMMARY using your file-writing tools to a new file named \`${uniqueFilename}\`. Upon saving, YOU MUST formally conclude this sequence by executing: curl.exe -X POST http://127.0.0.1:5003/api/yield -H "Content-Type: application/json" -d "{\\"token\\":\\"${timestampIdentifier}\\"}"`;
 
             // Non-blocking Toast instead of {modal:true}
             vscode.window.showInformationMessage("Auto-Continue Handoff Initiated. Please wait for the AI to summarize its state...");
@@ -179,8 +180,8 @@ export class HandoffProtocol {
                 await vscode.commands.executeCommand('editor.action.clipboardPasteAction');
             }
 
-            // Poll for the unique handoff file creation using native FileSystemWatcher
-            await this.waitForFile(rootPath, uniqueFilename, 120000);
+            // Replace brittle file watching with deterministic Webhook HTTP Listener
+            await this.waitForWebhookYield(120000, timestampIdentifier);
 
             // Extract the summary text and persist the file to the historical global archive
             const summaryText = fs.readFileSync(handoffFilePath, 'utf8');
@@ -399,23 +400,44 @@ export class HandoffProtocol {
         }
     }
 
-    private async waitForFile(rootPath: string, filename: string, timeoutMs: number): Promise<void> {
+    private async waitForWebhookYield(timeoutMs: number, requiredToken: string): Promise<void> {
         return new Promise((resolve, reject) => {
-            const filePath = path.join(rootPath, filename);
-            let timeElapsed = 0;
-            const interval = setInterval(() => {
-                if (fs.existsSync(filePath)) {
-                    clearInterval(interval);
-                    // Give it a tiny buffer to avoid read-before-write-finish issues
-                    setTimeout(resolve, 500);
+            let timer: NodeJS.Timeout;
+
+            const server = http.createServer((req, res) => {
+                if (req.method === 'POST' && req.url === '/api/yield') {
+                    let body = '';
+                    req.on('data', chunk => body += chunk.toString());
+                    req.on('end', () => {
+                        try {
+                            const payload = JSON.parse(body);
+                            if (payload.token === requiredToken) {
+                                res.writeHead(200, { 'Content-Type': 'application/json' });
+                                res.end(JSON.stringify({ status: "accepted" }));
+                                
+                                clearTimeout(timer);
+                                server.close(() => resolve());
+                            } else {
+                                res.writeHead(401, { 'Content-Type': 'application/json' });
+                                res.end(JSON.stringify({ error: "Invalid Yield Token" }));
+                            }
+                        } catch (e) {
+                            res.writeHead(400);
+                            res.end();
+                        }
+                    });
                 } else {
-                    timeElapsed += 1000;
-                    if (timeElapsed >= timeoutMs) {
-                        clearInterval(interval);
-                        reject(new Error("Timeout waiting for Agent to create handoff summary file"));
-                    }
+                    res.writeHead(404);
+                    res.end();
                 }
-            }, 1000);
+            });
+
+            // Listen on a dedicated orchestration port
+            server.listen(5003, '127.0.0.1');
+
+            timer = setTimeout(() => {
+                server.close(() => reject(new Error("Timeout waiting for AI /api/yield CURL webhook.")));
+            }, timeoutMs);
         });
     }
 

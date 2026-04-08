@@ -62,7 +62,7 @@ export class CDPHandler {
                         const mainWindowCount = pages.filter(p => p.type === 'page' && p.url && p.url.includes('workbench.html')).length;
                         return { active: true, multipleWindows: mainWindowCount > 1 };
                     }
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
         }
         return { active: false, multipleWindows: false };
@@ -113,7 +113,7 @@ export class CDPHandler {
             try {
                 await this._evaluate(id, 'if(window.__autoAcceptStop) window.__autoAcceptStop()');
                 conn.ws.close();
-            } catch (e) { }
+            } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
         }
         this._connections.clear();
     }
@@ -249,7 +249,7 @@ export class CDPHandler {
                         clearTimeout(timeout);
                         resolve(msg.result);
                     }
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             };
 
             conn.ws.on('message', onMessage);

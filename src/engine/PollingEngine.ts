@@ -152,7 +152,7 @@ export class PollingEngine {
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ msg: 'CDP Polling Engine Active', level: 'info' })
                     }).catch(() => { /* silent fail if supervisor down */ });
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
 
             // 0.5 Check the React Dashboard Megaprompt Dispatch Queue

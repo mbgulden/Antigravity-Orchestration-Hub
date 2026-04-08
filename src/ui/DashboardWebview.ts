@@ -124,7 +124,7 @@ export class DashboardWebview {
                 });
                 quotaHtml += `</div></div>`;
             }
-        } catch (e) { }
+        } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
 
         this._panel.title = "Agent Manager";
         this._panel.webview.html = this._getHtmlForWebview(health, stats, activeSessions, globalConversations, burnRate, cost, historyData, quotaHtml);

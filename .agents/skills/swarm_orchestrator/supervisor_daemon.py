@@ -96,6 +96,12 @@ def init_database() -> None:
     )
 
     c.execute(
+        """CREATE TABLE IF NOT EXISTS stats
+        (id INTEGER PRIMARY KEY, files INTEGER, commands INTEGER, recoveries INTEGER, handoffs INTEGER, lastResetDate INTEGER, budgetCumulativeTokens INTEGER, budgetWindowStart INTEGER)"""
+    )
+    c.execute("INSERT OR IGNORE INTO stats (id, files, commands, recoveries, handoffs, lastResetDate, budgetCumulativeTokens, budgetWindowStart) VALUES (1, 0, 0, 0, 0, 0, 0, 0)")
+
+    c.execute(
         """CREATE TABLE IF NOT EXISTS dashboard_metrics
         (key TEXT PRIMARY KEY, value TEXT)"""
     )
@@ -221,6 +227,45 @@ def get_files():
 def get_tasks():
     """Return all active and completed tasks."""
     return jsonify(query_db("SELECT * FROM tasks"))
+
+
+@app.route("/api/stats", methods=["GET"])
+def get_stats():
+    """Proxy VS Code StateManager logic natively into SQLite"""
+    rows = query_db("SELECT * FROM stats WHERE id = 1")
+    if rows:
+        return jsonify(rows[0])
+    return jsonify({})
+
+@app.route("/api/stats/increment", methods=["POST"])
+def post_stats_increment():
+    data = request.json or {}
+    category = data.get("category")
+    if category in ["files", "commands", "recoveries", "handoffs"]:
+        execute_db(f"UPDATE stats SET {category} = {category} + 1 WHERE id = 1")
+    return jsonify({"status": "updated"})
+
+@app.route("/api/stats/budget", methods=["POST"])
+def post_stats_budget():
+    data = request.json or {}
+    tokens = data.get("addedTokens", 0)
+    refresh_hours = data.get("refreshWindowHours", 24)
+    now = int(time.time() * 1000)
+    
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    c.execute("SELECT * FROM stats WHERE id = 1")
+    row = c.fetchone()
+    if row:
+        start = row["budgetWindowStart"]
+        if (now - start) > (refresh_hours * 60 * 60 * 1000):
+            c.execute("UPDATE stats SET budgetCumulativeTokens = ?, budgetWindowStart = ? WHERE id = 1", (tokens, now))
+        else:
+            c.execute("UPDATE stats SET budgetCumulativeTokens = budgetCumulativeTokens + ? WHERE id = 1", (tokens,))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "updated"})
 
 
 @app.route("/api/swarm/status", methods=["GET"])

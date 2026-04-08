@@ -13,11 +13,11 @@ declare global {
 }
 
 /** Selector for interactive action nodes in Antigravity's DOM */
-export const ACTION_NODE_SELECTOR = 'button, [role="button"], a[role="button"]';
+export const ACTION_NODE_SELECTOR = 'button, [role="button"], a[role="button"], [data-testid*="accept"], [data-testid*="run"], .codicon-check, .codicon-play, svg[class*="icon"], svg[class*="submit"], .cursor-accept-button';
 
 /** Broader selector including div/span action wrappers */
 export const INTERACTIVE_NODE_SELECTOR =
-    'button, [role="button"], a[role="button"], div[class*="button"], span[class*="button"], div[class*="action"], span[class*="action"]';
+    'button, [role="button"], a[role="button"], div[class*="button"], span[class*="button"], div[class*="action"], span[class*="action"], [data-testid*="accept"], [data-testid*="run"], .codicon-check, .codicon-play, svg[class*="icon"], svg[class*="submit"], .cursor-accept-button';
 
 /**
  * Extracts a unified lowercase action-text string from an element by combining
@@ -29,7 +29,19 @@ export function getActionText(el: HTMLElement | null): string {
     const text = (el?.textContent || '').trim();
     const title = (el?.getAttribute?.('title') || '').trim();
     const aria = (el?.getAttribute?.('aria-label') || '').trim();
-    return `${text} ${title} ${aria}`.toLowerCase().replace(/\s+/g, ' ').trim();
+    const testid = (el?.getAttribute?.('data-testid') || '').trim();
+    
+    // SVG & strict icon keyword injection to help orchestrator score actions
+    let iconHint = '';
+    const className = (el?.className && typeof el.className === 'string' ? el.className : typeof (el as any).className?.baseVal === 'string' ? (el as any).className.baseVal : '').toLowerCase();
+    
+    if (className.includes('codicon-check') || className.includes('accept')) {
+        iconHint = 'accept';
+    } else if (className.includes('codicon-play') || className.includes('run')) {
+        iconHint = 'run';
+    }
+    
+    return `${text} ${title} ${aria} ${testid} ${iconHint}`.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -172,12 +184,18 @@ export function clickElement(el: HTMLElement, reason = ''): boolean {
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
 
-        const topElement = document.elementFromPoint(cx, cy) as HTMLElement | null;
-        let originalPointerEvents: string | null = null;
+        const peeledElements: { el: HTMLElement, originalEvents: string }[] = [];
+        let iterations = 0;
 
-        if (topElement && topElement !== el && !el.contains(topElement)) {
-            originalPointerEvents = topElement.style.pointerEvents;
+        // Recursively peel away ghost blocks (up to 10 layers deep)
+        while (iterations < 10) {
+            const topElement = document.elementFromPoint(cx, cy) as HTMLElement | null;
+            if (!topElement || topElement === el || el.contains(topElement)) {
+                break; // Reached the true target or empty space
+            }
+            peeledElements.push({ el: topElement, originalEvents: topElement.style.pointerEvents });
             topElement.style.pointerEvents = 'none';
+            iterations++;
         }
 
         const opts = { bubbles: true, cancelable: true, view: window };
@@ -190,8 +208,10 @@ export function clickElement(el: HTMLElement, reason = ''): boolean {
         el.focus();
         el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
 
-        if (topElement && originalPointerEvents !== null) {
-            topElement.style.pointerEvents = originalPointerEvents;
+        // Restore Z-index elements from back to front
+        while (peeledElements.length > 0) {
+            const peeled = peeledElements.pop()!;
+            peeled.el.style.pointerEvents = peeled.originalEvents;
         }
         // -------------------------------------------------------------------------
 

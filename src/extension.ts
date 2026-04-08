@@ -24,6 +24,7 @@ import { FileReaderWriterBoltOn } from './boltons/impl/FileReaderWriterBoltOn';
 import { BudgetManager } from './engine/BudgetManager';
 import { UnitTestingBoltOn } from './boltons/impl/UnitTestingBoltOn';
 import { ExternalBoltOnAdapter } from './boltons/ExternalBoltOnAdapter';
+import { SupervisorDaemonManager } from './engine/SupervisorDaemonManager';
 
 import { checkGlobalTOS } from './utils/tos';
 import { registerToggleCommand } from './commands/ToggleCommand';
@@ -166,7 +167,7 @@ export function activate(context: vscode.ExtensionContext) {
                 statusBar.update();
                 stateManager.incrementStat('files');
             }
-        } catch (e) { }
+        } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
     };
 
     // Dynamic Terminal Accept Handler
@@ -214,13 +215,17 @@ export function activate(context: vscode.ExtensionContext) {
                 stateManager.incrementStat('commands');
             }
 
-        } catch (e) { }
+        } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
     };
 
     // Initialize Core Engine
     const pollingEngine = new PollingEngine(context, stateManager, handleFileAccept, handleTerminalAccept, cdpHandler);
     const systemOptimizer = new SystemOptimizer(contextTracker);
     context.subscriptions.push(systemOptimizer);
+
+    // Initialize and start the Supervisor Daemon Manager
+    const daemonManager = new SupervisorDaemonManager(context);
+    daemonManager.start();
 
     // Bind the context health check directly to the polling interval
     pollingEngine.setContextHealthCheck(async () => {
@@ -264,6 +269,7 @@ export function activate(context: vscode.ExtensionContext) {
         openOrchestrationHubCommand,
         statusBar,
         contextTracker,
+        daemonManager,
         { dispose: () => lockManager.dispose() }
     );
 
@@ -315,7 +321,7 @@ export function activate(context: vscode.ExtensionContext) {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 }).catch(() => {}); // ignore supervisor connection drops quietly
-            } catch(e) {}
+            } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
         };
         
         pushSettingsToSupervisor();
@@ -355,33 +361,6 @@ export function activate(context: vscode.ExtensionContext) {
                         term.show();
                         term.sendText(`cd "${dashboardDir}"`);
                         term.sendText("npm install");
-                    }
-                });
-            }
-
-            // Background Auto-Startup Installation Prompt
-            const startupFolder = path.join(os.homedir(), 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
-            const vbsPath = path.join(startupFolder, 'Start-SwarmCommander.vbs');
-            if (!fs.existsSync(vbsPath)) {
-                vscode.window.showInformationMessage(
-                    "Antigravity Orchestration Hub: Do you want to automatically start the background Supervisor Daemon and React Dashboard on Windows Logon? (Required for full automation)",
-                    "Yes, Install", "Later"
-                ).then(selection => {
-                    if (selection === "Yes, Install") {
-                        const workspaceDir = context.extensionPath;
-                        const vbsContent = `Set objShell = CreateObject("WScript.Shell")
-objShell.Run "cmd /c cd /d ""${workspaceDir}\\.agents\\skills\\swarm_orchestrator"" && python supervisor_daemon.py", 0, False
-objShell.Run "cmd /c cd /d ""${workspaceDir}\\commander-dashboard"" && npm run dev", 0, False`;
-
-                        try {
-                            fs.writeFileSync(vbsPath, vbsContent, 'utf8');
-                            cp.exec(`cscript //B "${vbsPath}"`, (err) => {
-                                if (err) console.error("Auto-Start execution failed in background: ", err);
-                            });
-                            vscode.window.showInformationMessage("Success! The Antigravity Supervisor Daemon auto-startup was installed and is starting now!");
-                        } catch (err: any) {
-                            vscode.window.showErrorMessage(`Failed to install Auto-Startup: ${err.message}`);
-                        }
                     }
                 });
             }

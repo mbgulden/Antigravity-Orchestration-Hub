@@ -183,7 +183,7 @@ export class ContextTracker {
                     this._onDidChangeHealth.fire(this.getHealthPercentage());
                 }
             }
-        } catch (e) { }
+        } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
     }
 
     /**

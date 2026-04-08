@@ -15,11 +15,12 @@ export const getDocuments = (root: Document | Element = document): Document[] =>
         const iframes = root.querySelectorAll('iframe, frame');
         for (const iframe of Array.from(iframes) as HTMLIFrameElement[]) {
             try {
+                // Ignore cross-origin exceptions gracefully per iframe
                 const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
                 if (iframeDoc) docs.push(...getDocuments(iframeDoc));
-            } catch (e) { }
+            } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
         }
-    } catch (e) { }
+    } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
     return docs;
 };
 
@@ -33,7 +34,7 @@ export const getAgentPanels = (doc: Document): Element[] => {
                     panels.push(el);
                 }
             }
-        } catch (e) {}
+        } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
     }
     return panels.length > 0 ? panels : [doc.body || doc];
 };
@@ -45,11 +46,15 @@ export function findElementsPiercingShadow(root: Document | Element | ShadowRoot
         
         const allElements = root.querySelectorAll('*');
         for (const el of Array.from(allElements)) {
-            if (el.shadowRoot) {
-                findElementsPiercingShadow(el.shadowRoot, selector, result);
-            }
+            try {
+                // Using a try-catch PER element guarantees that one cross-origin restricted shadow DOM 
+                // does not abort the entire traversal loop!
+                if (el.shadowRoot) {
+                    findElementsPiercingShadow(el.shadowRoot, selector, result);
+                }
+            } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
         }
-    } catch(e) {}
+    } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
     return result;
 }
 
@@ -61,7 +66,7 @@ export const queryAll = (selector: string): HTMLElement[] => {
             for (const panel of panels) {
                 findElementsPiercingShadow(panel as Element, selector, results);
             }
-        } catch (e) { }
+        } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
     });
     return [...new Set(results)] as HTMLElement[];
 };

@@ -26,7 +26,7 @@ export function findNearbyCommandText(el: HTMLElement): string {
                             if (text.length > 0 && text.length < 5000) commandText += ' ' + text;
                         }
                     }
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
             sibling = sibling.previousElementSibling;
             siblingCount++;
@@ -47,7 +47,7 @@ export function findNearbyCommandText(el: HTMLElement): string {
                     for (const codeEl of Array.from(codeElements)) {
                         if (codeEl && codeEl.textContent) commandText += ' ' + codeEl.textContent.trim();
                     }
-                } catch (e) { }
+                } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
             btnSibling = btnSibling.previousElementSibling;
             count++;
