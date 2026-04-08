@@ -20,3 +20,19 @@ docs/**
 tests/**
 commander-dashboard/node_modules/**
 Example Repositories/**
+
+# Research docs and scratch files don't belong in the shipped extension
+.agents/knowledge/**
+.agents/skills/**
+.agents/workflows/**
+.agent/**
+Report-*.md
+implementation_plan*
+diff.txt
+dirty_files.txt
+dom_dump*.html
+tsc_*.txt
+tsc_*.json
+commands_to_test.json
+test.py
+test_vsce.py

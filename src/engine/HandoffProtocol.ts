@@ -118,63 +118,8 @@ export class HandoffProtocol {
             try { await vscode.commands.executeCommand('antigravity.focus'); } catch (e) { /* ignore */ }
             await new Promise(resolve => setTimeout(resolve, 500));
 
-            // Phase 1 Injection: Directly set the DOM value via WebSocket CDP to avoid the clipboard
             if (this._cdpHandler) {
-                const injectScript = `
-                    (function() {
-                        const textarea = document.querySelector('.chat-view textarea, .monaco-pane-view textarea, textarea');
-                        if (textarea) {
-                            // Because React tracks the internal value, we must emulate native input
-                            const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
-                            nativeInputValueSetter.call(textarea, ${JSON.stringify(overridePrompt)});
-                            textarea.dispatchEvent(new Event('input', { bubbles: true }));
-
-                            // Primary Backups: Triple Redundant Submit Targeting
-                                // Encyclopedia: PointerEvents & Overlay bypass
-                                function simulateResilientClick(button) {
-                                    const rect = button.getBoundingClientRect();
-                                    const cx = rect.left + rect.width / 2;
-                                    const cy = rect.top + rect.height / 2;
-                                    const topElement = document.elementFromPoint(cx, cy);
-                                    let originalPointerEvents = null;
-                                    
-                                    if (topElement && topElement !== button && !button.contains(topElement)) {
-                                        originalPointerEvents = topElement.style.pointerEvents;
-                                        topElement.style.pointerEvents = 'none';
-                                    }
-                                    
-                                    const opts = { bubbles: true, cancelable: true, view: window };
-                                    button.dispatchEvent(new PointerEvent('pointerdown', opts));
-                                    button.dispatchEvent(new MouseEvent('mousedown', opts));
-                                    button.dispatchEvent(new PointerEvent('pointerup', opts));
-                                    button.dispatchEvent(new MouseEvent('mouseup', opts));
-                                    
-                                    button.click();
-                                    button.focus();
-                                    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
-                                    
-                                    if (topElement && originalPointerEvents !== null) {
-                                        topElement.style.pointerEvents = originalPointerEvents;
-                                    }
-                                }
-
-                                const submitBtn = document.querySelector('.chat-view button[title="Send"], .chat-view button[aria-label*="Submit"], .chat-view .submit-button, [class*="send"]');
-                                if (submitBtn && submitBtn.checkVisibility && submitBtn.checkVisibility()) {
-                                    simulateResilientClick(submitBtn);
-                                } else {
-                                    const form = textarea.closest('form');
-                                    if (form) {
-                                        form.requestSubmit();
-                                    } else {
-                                        // Ultimate fallback: dispatch native event
-                                        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-                                    }
-                                }
-                            }, 300);
-                        }
-                    })();
-                `;
-                await this._cdpHandler.executeGlobalScript(injectScript);
+                await this._cdpHandler.injectPrompt(overridePrompt);
             } else {
                 await vscode.env.clipboard.writeText(overridePrompt);
                 await vscode.commands.executeCommand('editor.action.clipboardPasteAction');
@@ -199,21 +144,7 @@ export class HandoffProtocol {
 
             try {
                 if (this._cdpHandler && await this._cdpHandler.isCDPAvailable()) {
-                    const newChatScript = `
-                        (function() {
-                            // Hardened Selector strategy: Target by the literal structural header layout
-                            const newChatBtn = document.querySelector('.monaco-pane-view .header-actions [title*="New"]') 
-                                            || document.querySelector('[class*="chat"] .header-actions button:first-of-type')
-                                            || (document.querySelector('a[aria-label^="New Chat"] svg') ? document.querySelector('a[aria-label^="New Chat"] svg').closest('button, a') : null);
-                            
-                            if (newChatBtn) {
-                                newChatBtn.click();
-                            } else {
-                                console.warn('Auto-Continue CDP: Could not find New Chat button via structural locators');
-                            }
-                        })();
-                    `;
-                    await this._cdpHandler.executeGlobalScript(newChatScript);
+                    await this._cdpHandler.createNewConversation();
                 } else {
                     await vscode.commands.executeCommand('antigravity.chat.new');
                 }
@@ -230,61 +161,8 @@ export class HandoffProtocol {
             try { await vscode.commands.executeCommand('antigravity.focus'); } catch (e) { /* ignore */ }
             await new Promise(resolve => setTimeout(resolve, 500));
 
-            // --- FULL AUTOMATION: Direct CDP Injection ---
             if (this._cdpHandler) {
-                const injectScript = `
-                    (function() {
-                        const textarea = document.querySelector('.chat-view textarea, .monaco-pane-view textarea, textarea');
-                        if (textarea) {
-                            const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
-                            nativeInputValueSetter.call(textarea, ${JSON.stringify(newThreadPrompt)});
-                            textarea.dispatchEvent(new Event('input', { bubbles: true }));
-
-                            // Encyclopedia: PointerEvents & Overlay bypass
-                            setTimeout(() => {
-                                function simulateResilientClick(button) {
-                                    const rect = button.getBoundingClientRect();
-                                    const cx = rect.left + rect.width / 2;
-                                    const cy = rect.top + rect.height / 2;
-                                    const topElement = document.elementFromPoint(cx, cy);
-                                    let originalPointerEvents = null;
-                                    
-                                    if (topElement && topElement !== button && !button.contains(topElement)) {
-                                        originalPointerEvents = topElement.style.pointerEvents;
-                                        topElement.style.pointerEvents = 'none';
-                                    }
-                                    
-                                    const opts = { bubbles: true, cancelable: true, view: window };
-                                    button.dispatchEvent(new PointerEvent('pointerdown', opts));
-                                    button.dispatchEvent(new MouseEvent('mousedown', opts));
-                                    button.dispatchEvent(new PointerEvent('pointerup', opts));
-                                    button.dispatchEvent(new MouseEvent('mouseup', opts));
-                                    
-                                    button.click();
-                                    button.focus();
-                                    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
-                                    
-                                    if (topElement && originalPointerEvents !== null) {
-                                        topElement.style.pointerEvents = originalPointerEvents;
-                                    }
-                                }
-
-                                const attachBtn = document.querySelector('.chat-view button[title*="Attach"], [class*="attachment"]');
-                                if (attachBtn) { /* Found attachment locators for mapping backup */ }
-                                
-                                const submitBtn = document.querySelector('.chat-view button[title="Send"], .chat-view button[aria-label*="Submit"], .chat-view .submit-button, [class*="send"]');
-                                if (submitBtn && submitBtn.checkVisibility && submitBtn.checkVisibility()) {
-                                    simulateResilientClick(submitBtn);
-                                } else {
-                                    const form = textarea.closest('form');
-                                    if (form) form.requestSubmit();
-                                    else textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-                                }
-                            }, 500);
-                        }
-                    })();
-                `;
-                await this._cdpHandler.executeGlobalScript(injectScript);
+                await this._cdpHandler.injectPrompt(newThreadPrompt);
             } else {
                 await vscode.env.clipboard.writeText(newThreadPrompt);
                 await vscode.commands.executeCommand('editor.action.clipboardPasteAction');
@@ -322,25 +200,7 @@ export class HandoffProtocol {
             // 2. Spawn the new AI side panel
             try {
                 if (this._cdpHandler && await this._cdpHandler.isCDPAvailable()) {
-                    const newChatScript = `
-                        (function() {
-                            const buttons = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
-                            const newChatBtn = buttons.find(b => {
-                                const aria = b.getAttribute('aria-label') || '';
-                                const title = b.getAttribute('title') || '';
-                                const txt = b.textContent || '';
-                                return aria.toLowerCase().includes('new chat') ||
-                                       title.toLowerCase().includes('new') ||
-                                       txt.toLowerCase().includes('new chat');
-                            });
-                            if (newChatBtn) {
-                                newChatBtn.click();
-                            } else {
-                                console.warn('Auto-Continue CDP: Could not find New Chat button');
-                            }
-                        })();
-                    `;
-                    await this._cdpHandler.executeGlobalScript(newChatScript);
+                    await this._cdpHandler.createNewConversation();
                 } else {
                     await vscode.commands.executeCommand('antigravity.chat.new');
                 }
@@ -361,25 +221,9 @@ export class HandoffProtocol {
             try { await vscode.commands.executeCommand('antigravity.focus'); } catch (e) { /* ignore */ }
             await new Promise(resolve => setTimeout(resolve, 500));
 
-            // --- FULL AUTOMATION: Direct Swarm Spawn Injection ---
             if (this._cdpHandler) {
-                const injectScript = `
-                    (function() {
-                        const textarea = document.querySelector('textarea');
-                        if (textarea) {
-                            const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
-                            nativeInputValueSetter.call(textarea, ${JSON.stringify(newThreadPrompt)});
-                            textarea.dispatchEvent(new Event('input', { bubbles: true }));
-
-                            // Emulate Enter key
-                            textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-                        } else {
-                            console.error('Auto-Continue CDP: Textarea not found for injection');
-                        }
-                    })();
-                `;
                 try {
-                    await this._cdpHandler.executeGlobalScript(injectScript);
+                    await this._cdpHandler.injectPrompt(newThreadPrompt);
                 } catch (e: any) {
                     console.error('[HandoffProtocol] CDP script execution failed:', e);
                     vscode.window.showErrorMessage(`CDP Injection Failed: ${e.message}`);

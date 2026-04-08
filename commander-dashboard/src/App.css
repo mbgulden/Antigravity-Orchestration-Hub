@@ -48,7 +48,7 @@ body {
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
 .app-container {
-  display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden;
+  display: flex; flex-direction: column; min-height: 100vh; width: 100vw; overflow-x: hidden;
   padding: 24px; gap: 24px; box-sizing: border-box;
 }
 
@@ -56,7 +56,7 @@ body {
   display: grid;
   grid-template-columns: 320px 1fr 340px;
   grid-template-rows: 1fr;
-  width: 100%; flex: 1; min-height: 0;
+  width: 100%; flex: 1;
   gap: 24px; 
 }
 
@@ -122,7 +122,7 @@ body {
 .status-dot.dot-dead { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
 
 /* Sidebar */
-.sidebar { display: flex; flex-direction: column; gap: 20px; padding: 24px; overflow-y: auto; }
+.sidebar { display: flex; flex-direction: column; gap: 20px; padding: 24px; }
 
 .section-title {
   font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1em;
@@ -199,7 +199,7 @@ body {
 .offline-msg { font-size: 0.8rem; color: var(--danger); text-align: center; padding: 12px; border: 1px dashed var(--danger); border-radius: 8px; opacity: 0.7; }
 
 /* Main Area */
-.main-flow { display: flex; flex-direction: column; padding: 24px; overflow: hidden; }
+.main-flow { display: flex; flex-direction: column; padding: 24px; }
 .flow-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
 .flow-controls { display: flex; gap: 12px; }
 .flow-btn {
@@ -208,7 +208,7 @@ body {
 }
 .flow-btn.active { background: rgba(255,255,255,0.05); color: var(--text-primary); border-color: var(--text-muted); }
 
-.task-board { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.task-board { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 200px; }
 .task-item {
   background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-left: 4px solid var(--accent-primary);
   border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px;
@@ -223,7 +223,7 @@ body {
 .jules-task-subtext { font-size: 0.8rem; color: var(--jules-primary); font-style: italic; }
 
 /* Right Panel */
-.right-panel { display: flex; flex-direction: column; padding: 24px; gap: 24px; overflow-y: auto; overflow-x: hidden; }
+.right-panel { display: flex; flex-direction: column; padding: 24px; gap: 24px; }
 
 .file-tree { display: flex; flex-direction: column; gap: 8px; }
 .file-item {
@@ -243,7 +243,7 @@ body {
 .terminal-preview {
   flex: 1; background: #000; border-radius: 12px; border: 1px solid var(--border-color);
   padding: 16px; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-secondary);
-  overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scroll-behavior: smooth;
+  display: flex; flex-direction: column; gap: 8px; scroll-behavior: smooth; min-height: 300px;
 }
 
 /* Interactivity */

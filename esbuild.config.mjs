@@ -55,6 +55,9 @@ async function main() {
     });
 
     // Build Injection Scripts
+    // IMPORTANT: Do NOT drop console.* from injection scripts.
+    // These run inside the Antigravity Webview via CDP injection — console.log
+    // is the ONLY observability path for debugging production auto-accept failures.
     const injectCtx = await esbuild.context({
         entryPoints: ['src/engine/inject/auto_accept.ts'],
         bundle: true,

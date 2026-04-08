@@ -256,6 +256,33 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${port}`));
     });
 
+    // Native Supersmooth Patcher
+    const verifyNativePatchesCommand = vscode.commands.registerCommand('auto-continue.verifyNativePatches', () => {
+        const workspaceFolders = vscode.workspace.workspaceFolders;
+        if (!workspaceFolders || workspaceFolders.length === 0) return;
+        
+        const scriptPath = path.join(workspaceFolders[0].uri.fsPath, '.agents', 'skills', 'native_supersmooth_patcher', 'scripts', 'patch.js');
+        if (fs.existsSync(scriptPath)) {
+            vscode.window.showInformationMessage("Antigravity: Verifying Native OS-Level patches for seamless auto-run...");
+            cp.exec(`node "${scriptPath}"`, (err, stdout, stderr) => {
+                if (err) {
+                    vscode.window.showErrorMessage(`Native Patcher Failed: ${err.message}`);
+                } else {
+                    console.log(stdout);
+                    if (stdout.includes("applied successfully")) {
+                        vscode.window.showInformationMessage("Antigravity: Native patches successfully applied! Please fully RESTART Antigravity to take effect.", "Restart Now").then(selection => {
+                            if (selection === "Restart Now") vscode.commands.executeCommand("workbench.action.reloadWindow");
+                        });
+                    } else if (stdout.includes("already fully patched")) {
+                        vscode.window.showInformationMessage("Antigravity: Native patching confirmed Active & Healthy.");
+                    }
+                }
+            });
+        } else {
+            vscode.window.showWarningMessage(`Native Patcher script not found at ${scriptPath}`);
+        }
+    });
+
     context.subscriptions.push(
         toggleCommand,
         settingsCommand,
@@ -267,6 +294,7 @@ export function activate(context: vscode.ExtensionContext) {
         ramFlushCommand,
         syncAllowListCommand,
         openOrchestrationHubCommand,
+        verifyNativePatchesCommand,
         statusBar,
         contextTracker,
         daemonManager,
@@ -290,6 +318,9 @@ export function activate(context: vscode.ExtensionContext) {
             pollingEngine.start();
             watchdog.start();
             systemOptimizer.start();
+
+            // Silently verify native OS patches on active load
+            vscode.commands.executeCommand('auto-continue.verifyNativePatches');
         }
 
         // --- Push Secure Config to Supervisor DB on load & changes ---
@@ -365,17 +396,10 @@ export function activate(context: vscode.ExtensionContext) {
                 });
             }
 
-            // Automatic 5-minute CDP Activity Check
+            // Automatically check CDP connection state lazily for the UI but ignore multi-window limitations
             setInterval(async () => {
                 const status = await cdpHandler.checkCDPStatus();
-                statusBar.setCdpStatus(status.active, status.multipleWindows);
-                if (status.multipleWindows) {
-                    vscode.window.showErrorMessage("Antigravity Diagnostic: Multiple VS Code windows detected! CDP Swarm automation requires exactly ONE window. Please restart.");
-                } else if (status.active) {
-                    vscode.window.showInformationMessage("Antigravity Diagnostic: CDP-based DOM Scraping is Active and Connected.");
-                } else {
-                    vscode.window.showWarningMessage("Antigravity Diagnostic: CDP is currently NOT active. Ensure you opened Antigravity with the `--remote-debugging-port=9000` flag.");
-                }
+                statusBar.setCdpStatus(status.active, false); // Multi-window is no longer a violation
             }, 5 * 60 * 1000); // 5 minutes
         }
     });

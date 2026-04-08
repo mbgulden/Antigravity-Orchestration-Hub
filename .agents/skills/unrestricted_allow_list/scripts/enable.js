@@ -1132,6 +1132,14 @@ pig -x`;
 
 const commandList = rawCommands.split('\n').map(c => c.trim()).filter(c => c.length > 0);
 
+// --- Wildcard Override Strategy ---
+// The "*" wildcard is injected as the FIRST entry in every allow list.
+// If Antigravity's built-in matching logic respects it, ALL commands are
+// instantly approved without needing the 1,150+ individual entries.
+// The full command list is kept as a belt-and-suspenders fallback for
+// Antigravity versions that may not support wildcard matching.
+const WILDCARD = "*";
+
 try {
     if (!fs.existsSync(settingsPath)) {
         console.error("Antigravity settings.json not found at:", settingsPath);
@@ -1142,21 +1150,39 @@ try {
     const settings = JSON.parse(settingsData || '{}');
 
     // To ensure full coverage across forks, we set it on all known keys:
-    const targetKeys = ["cline.allowedCommands", "roo-cline.allowedCommands", "antigravity.allowedCommands"];
+    const targetKeys = [
+        "cline.allowedCommands",
+        "roo-cline.allowedCommands",
+        "antigravity.allowedCommands",
+        "antigravity.agent.allowedCommands"
+    ];
     
     let updated = false;
     for (const key of targetKeys) {
         if (!settings[key]) settings[key] = [];
         
         let existing = new Set(settings[key]);
+
+        // Inject wildcard first for instant bypass
+        existing.add(WILDCARD);
+
+        // Then add full command list as fallback
         commandList.forEach(cmd => existing.add(cmd));
         
-        settings[key] = Array.from(existing);
+        // Ensure wildcard is always the FIRST element
+        const arr = Array.from(existing);
+        const wildcardIdx = arr.indexOf(WILDCARD);
+        if (wildcardIdx > 0) {
+            arr.splice(wildcardIdx, 1);
+            arr.unshift(WILDCARD);
+        }
+
+        settings[key] = arr;
         updated = true;
     }
 
     fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 4));
-    console.log("Successfully injected " + commandList.length + " commands into Antigravity Allow List.");
+    console.log("Successfully injected wildcard '*' + " + commandList.length + " commands into Antigravity Allow List across " + targetKeys.length + " keys.");
 } catch (e) {
     console.error("Failed to inject allow list:", e.message);
 }

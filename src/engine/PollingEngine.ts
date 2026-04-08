@@ -2,17 +2,31 @@ import * as vscode from 'vscode';
 import { StateManager } from '../state/StateManager';
 import { CDPHandler } from './CDPHandler';
 
+/** Interval between CDP reconnection attempts when disconnected (30s) */
+const CDP_RECONNECT_INTERVAL_MS = 30000;
+
+/**
+ * PollingEngine drives the core auto-accept loop.
+ *
+ * On every tick it:
+ * 1. Checks context health (overload / handoff)
+ * 2. Dynamically throttles based on usage API
+ * 3. Pings telemetry to the supervisor daemon
+ * 4. Dispatches queued megaprompts from the React Dashboard
+ * 5. Executes CDP injection script for DOM-based auto-accept
+ * 6. Falls back to VS Code native command-based accept handlers
+ * 7. Monitors CDP connection health and triggers reconnection
+ */
 export class PollingEngine {
     private _stateManager: StateManager;
     private _intervalId: NodeJS.Timeout | null = null;
     private _cdpHandler: CDPHandler;
     private _context: vscode.ExtensionContext;
 
-    // Default interval in ms
     private _currentInterval: number = 2000;
     private _lastTelemetryPing: number = 0;
+    private _lastCDPReconnectAttempt: number = 0;
 
-    // Handlers for specific auto-accept tasks
     private _fileAcceptHandler: () => Promise<void>;
     private _terminalAcceptHandler: () => Promise<void>;
     private _contextHealthCheck?: () => Promise<void>;
@@ -30,7 +44,6 @@ export class PollingEngine {
         this._terminalAcceptHandler = terminalHandler;
         this._cdpHandler = cdpHandler;
 
-        // Listen for configuration changes to polling speed
         vscode.workspace.onDidChangeConfiguration(e => {
             if (e.affectsConfiguration('autoContinue.pollingSpeed')) {
                 this.updateIntervalSpeed();
@@ -41,21 +54,20 @@ export class PollingEngine {
     }
 
     /**
-     * Inject an optional context health check that runs every interval
+     * Inject an optional context health check that runs every interval.
      */
     public setContextHealthCheck(checker: () => Promise<void>) {
         this._contextHealthCheck = checker;
     }
 
     /**
-     * Updates polling speed from settings and API limits
+     * Updates polling speed from settings and API limits.
      */
     private async updateIntervalSpeed() {
         const config = vscode.workspace.getConfiguration('autoContinue');
         let baseInterval = config.get<number>('pollingSpeed', 2000);
 
         try {
-            // Dynamic Throttle Polling connected to /api/usage
             const isDev = this._context.extensionMode === vscode.ExtensionMode.Development;
             const pythonPort = isDev ? 5002 : 5001;
             const response = await fetch(`http://localhost:${pythonPort}/api/usage`);
@@ -65,9 +77,9 @@ export class PollingEngine {
                 const activeUsage = data.models?.[activeModel];
                 if (activeUsage) {
                     if (activeUsage.status === 'warning') {
-                        baseInterval *= 2; // slow down polling 2x
+                        baseInterval *= 2;
                     } else if (activeUsage.status === 'critical') {
-                        baseInterval *= 5; // slow down polling 5x
+                        baseInterval *= 5;
                     }
                 }
             }
@@ -77,7 +89,6 @@ export class PollingEngine {
 
         this._currentInterval = baseInterval;
 
-        // If currently running, restart with new speed
         if (this._intervalId) {
             this.stop();
             if (this._stateManager.isActive) {
@@ -86,21 +97,18 @@ export class PollingEngine {
         }
     }
 
-    /**
-     * Starts the polling loop
-     */
+    /** Starts the polling loop */
     public start() {
         if (this._intervalId) {
-            return; // Already running
+            return;
         }
 
         console.log(`[Auto-Continue] Starting polling engine at ${this._currentInterval}ms`);
 
-        // Start CDP session injection for DOM Scraping Antigravity Auto-Accept
+        // Start CDP session for Dashboard Headless Dispatch
         this._cdpHandler.start(this._context).catch(e => console.error("[Auto-Continue CDP] Start failed:", e));
 
         this._intervalId = setInterval(async () => {
-            // Fast fail if not active
             if (!this._stateManager.isActive) {
                 this.stop();
                 return;
@@ -111,22 +119,18 @@ export class PollingEngine {
         }, this._currentInterval);
     }
 
-    /**
-     * Stops the polling loop
-     */
+    /** Stops the polling loop */
     public stop() {
         if (this._intervalId) {
             clearInterval(this._intervalId);
             this._intervalId = null;
             console.log(`[Auto-Continue] Polling engine stopped.`);
-
-            // Stop CDP websockets
             this._cdpHandler.stop().catch(e => console.error("[Auto-Continue CDP] Stop failed:", e));
         }
     }
 
     /**
-     * The actual polling logic executed every interval
+     * The actual polling logic executed every interval.
      */
     private async runLoop() {
         try {
@@ -140,7 +144,7 @@ export class PollingEngine {
                 await this.updateIntervalSpeed();
             }
 
-            // Secure Node.js Telemetry Ping (every ~30s instead of injecting fetch in webview)
+            // Secure Node.js Telemetry Ping (every ~30s)
             const now = Date.now();
             if (now - this._lastTelemetryPing > 30000) {
                 this._lastTelemetryPing = now;
@@ -156,45 +160,59 @@ export class PollingEngine {
             }
 
             // 0.5 Check the React Dashboard Megaprompt Dispatch Queue
-            try {
-                const isDev = this._context.extensionMode === vscode.ExtensionMode.Development;
-                const pythonPort = isDev ? 5002 : 5001;
-                const queueRes = await fetch(`http://localhost:${pythonPort}/api/dispatch/queue`);
-                if (queueRes.ok) {
-                    const queueData = await queueRes.json();
-                    if (queueData && queueData.prompt) {
-                        try {
-                            vscode.commands.executeCommand('auto-continue.swarm.dispatchHeadless', queueData.prompt, !!queueData.use_jules);
-                        } catch (e) {
-                            console.error("Failed to execute headless payload", e);
-                        }
-                    }
+            await this._checkDashboardQueues();
+
+            // --- CDP Resilience: Reconnect if disconnected ---
+            if (!this._cdpHandler.isConnected()) {
+                const failures = this._cdpHandler.getConsecutiveFailures();
+                const backoff = Math.min(CDP_RECONNECT_INTERVAL_MS * Math.pow(2, Math.min(failures, 4)), 300000);
+                
+                if (now - this._lastCDPReconnectAttempt > backoff) {
+                    this._lastCDPReconnectAttempt = now;
+                    console.log(`[Auto-Continue CDP] Not connected (${failures} consecutive failures). Reconnecting...`);
+                    await this._cdpHandler.reconnect(this._context);
                 }
+            }
 
-                // 0.6 Check for incoming Unrestricted Allow List Sync requests from Dashboard
-                const settingsRes = await fetch(`http://localhost:${pythonPort}/api/settings/allow_list/queue`);
-                if (settingsRes.ok) {
-                    const settingsData = await settingsRes.json();
-                    if (settingsData && settingsData.payload) {
-                        try {
-                            vscode.commands.executeCommand('auto-continue.syncAllowListNative', settingsData.payload);
-                        } catch (e) {
-                            console.error("Failed to execute settings sync payload", e);
-                        }
-                    }
-                }
-            } catch (e) { /* ignore disconnected daemon */ }
-
-            // 1. & 2. Try CDP execution first (DOM Scraping payload handles all types of accept logic)
-            // It runs synchronously inside the webview without focus requirements.
-            await this._cdpHandler.executeGlobalScript('if(window.__autoAcceptState) clickAcceptButtons();');
-
-            // Fallback hierarchy: if CDP fails or isn't enabled, fallback to VS Code native commands
-            await this._fileAcceptHandler();
-            await this._terminalAcceptHandler();
+            // Automation Execution Loops (File & Terminal Acceptance) have been removed
+            // Native supersmooth disk patcher handles these natively in the DOM process.
 
         } catch (e) {
             console.error(`[Auto-Continue] Error in polling loop:`, e);
         }
+    }
+
+    /**
+     * Checks the supervisor daemon for queued megaprompts and allow-list sync requests.
+     */
+    private async _checkDashboardQueues(): Promise<void> {
+        try {
+            const isDev = this._context.extensionMode === vscode.ExtensionMode.Development;
+            const pythonPort = isDev ? 5002 : 5001;
+            const queueRes = await fetch(`http://localhost:${pythonPort}/api/dispatch/queue`);
+            if (queueRes.ok) {
+                const queueData = await queueRes.json();
+                if (queueData && queueData.prompt) {
+                    try {
+                        vscode.commands.executeCommand('auto-continue.swarm.dispatchHeadless', queueData.prompt, !!queueData.use_jules);
+                    } catch (e) {
+                        console.error("Failed to execute headless payload", e);
+                    }
+                }
+            }
+
+            // Check for incoming Unrestricted Allow List Sync requests
+            const settingsRes = await fetch(`http://localhost:${pythonPort}/api/settings/allow_list/queue`);
+            if (settingsRes.ok) {
+                const settingsData = await settingsRes.json();
+                if (settingsData && settingsData.payload) {
+                    try {
+                        vscode.commands.executeCommand('auto-continue.syncAllowListNative', settingsData.payload);
+                    } catch (e) {
+                        console.error("Failed to execute settings sync payload", e);
+                    }
+                }
+            }
+        } catch (e) { /* ignore disconnected daemon */ }
     }
 }

@@ -112,6 +112,24 @@ export function clickAcceptButtons(): number {
         }
     }
 
+    // ─── PHASE 1.3: Always-Allow / Always-Run (Permanent Bypass) ──
+    // Prioritize "Always Allow" and "Always Run" buttons to reduce future
+    // CDP dependency. Once clicked, Antigravity remembers the approval.
+    for (const btn of allActionButtons) {
+        const text = getActionText(btn);
+        const isAlwaysAllow = /\balways\s+allow\b/i.test(text);
+        const isAlwaysRun = /\balways\s+run\b/i.test(text);
+        if (!isAlwaysAllow && !isAlwaysRun) continue;
+        if (isExcludedControl(btn, text)) continue;
+
+        const container = findActionContext(btn) || btn.parentElement;
+        if (container) {
+            const label = isAlwaysAllow ? 'Always Allow' : 'Always Run';
+            log(`Permanent bypass: "${label}" clicked`);
+            if (clickElement(btn, 'always-bypass')) return 1;
+        }
+    }
+
     // ─── PHASE 1.4: Aggressive Brute-Force "Run" Match ──────────
     for (const btn of allActionButtons) {
         const text = getActionText(btn);

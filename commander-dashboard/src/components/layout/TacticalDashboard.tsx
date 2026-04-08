@@ -119,7 +119,7 @@ export function TacticalDashboard({
     <div className="dashboard-layout">
       <aside className="sidebar glass-panel">
         <div className="section-title"><Zap size={14} /> Execution Interface</div>
-        <div className="exec-chat-container" style={{ flexGrow: 1, padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '4px', display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', marginBottom: '8px', maxHeight: '30vh' }}>
+        <div className="exec-chat-container" style={{ flexGrow: 1, padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '4px', display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px', minHeight: '20vh' }}>
           {chatLog.length === 0 ? (
              <div style={{ color: 'var(--text-secondary)', fontSize: '11px', textAlign: 'center', marginTop: '16px' }}>
                 Spar with the Hive to plan your Execution.

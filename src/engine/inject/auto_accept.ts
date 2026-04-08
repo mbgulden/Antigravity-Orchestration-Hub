@@ -113,6 +113,7 @@ import { AutoAcceptState } from './modules/State';
         state.summaryRequestPending = false;
         state.summaryRequestedAt = 0;
         state.userInteracting = false;
+        (state as any)._supervisorPort = config.supervisorPort || 5001;
         if (state._userInteractingTimer) { clearTimeout(state._userInteractingTimer); state._userInteractingTimer = null; }
 
         if (state._onUserInteract) document.removeEventListener('mousedown', state._onUserInteract, true);
@@ -199,7 +200,7 @@ import { AutoAcceptState } from './modules/State';
                 if (!(state as any)._thoughtTimer) {
                     (state as any)._thoughtTimer = setTimeout(() => {
                         if ((state as any)._thoughtBuffer) {
-                            fetch('http://localhost:5001/api/thought_stream', {
+                            fetch(`http://localhost:${(state as any)._supervisorPort}/api/thought_stream`, {
                                 method: 'POST',
                                 headers: {'Content-Type': 'application/json'},
                                 body: JSON.stringify({text: (state as any)._thoughtBuffer})
