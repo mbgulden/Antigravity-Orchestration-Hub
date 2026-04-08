@@ -11,6 +11,8 @@ ovsx_publish_output.txt
 ovsx_publish_utf8.txt
 compile_error.txt
 vsce_output.txt
+vsce_verbose.txt
+vsce_error.txt
 .antigravity/**
 *.vsix
 Makefile
@@ -21,10 +23,11 @@ tests/**
 commander-dashboard/node_modules/**
 Example Repositories/**
 
-# Research docs and scratch files don't belong in the shipped extension
+# Agent tooling - only the native patcher ships with the extension
 .agents/knowledge/**
-.agents/skills/**
-!.agents/skills/native_supersmooth_patcher/**
+.agents/skills/auto_packager/**
+.agents/skills/swarm_orchestrator/**
+.agents/skills/unrestricted_allow_list/**
 .agents/workflows/**
 .agent/**
 Report-*.md
