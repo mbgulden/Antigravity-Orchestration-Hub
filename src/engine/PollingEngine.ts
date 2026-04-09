@@ -70,7 +70,7 @@ export class PollingEngine {
         try {
             const isDev = this._context.extensionMode === vscode.ExtensionMode.Development;
             const pythonPort = isDev ? 5002 : 5001;
-            const response = await fetch(`http://localhost:${pythonPort}/api/usage`);
+            const response = await fetch(`http://127.0.0.1:${pythonPort}/api/usage`);
             if (response.ok) {
                 const data = await response.json();
                 const activeModel = data.active_model;
@@ -151,7 +151,7 @@ export class PollingEngine {
                 try {
                     const isDev = this._context.extensionMode === vscode.ExtensionMode.Development;
                     const pythonPort = isDev ? 5002 : 5001;
-                    fetch(`http://localhost:${pythonPort}/api/telemetry`, {
+                    fetch(`http://127.0.0.1:${pythonPort}/api/telemetry`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ msg: 'CDP Polling Engine Active', level: 'info' })
@@ -189,7 +189,7 @@ export class PollingEngine {
         try {
             const isDev = this._context.extensionMode === vscode.ExtensionMode.Development;
             const pythonPort = isDev ? 5002 : 5001;
-            const queueRes = await fetch(`http://localhost:${pythonPort}/api/dispatch/queue`);
+            const queueRes = await fetch(`http://127.0.0.1:${pythonPort}/api/dispatch/queue`);
             if (queueRes.ok) {
                 const queueData = await queueRes.json();
                 if (queueData && queueData.prompt) {
@@ -202,7 +202,7 @@ export class PollingEngine {
             }
 
             // Check for incoming Unrestricted Allow List Sync requests
-            const settingsRes = await fetch(`http://localhost:${pythonPort}/api/settings/allow_list/queue`);
+            const settingsRes = await fetch(`http://127.0.0.1:${pythonPort}/api/settings/allow_list/queue`);
             if (settingsRes.ok) {
                 const settingsData = await settingsRes.json();
                 if (settingsData && settingsData.payload) {

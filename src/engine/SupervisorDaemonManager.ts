@@ -79,7 +79,7 @@ export class SupervisorDaemonManager {
         if (this._isShuttingDown) return;
 
         this._healthCheckTimer = setTimeout(() => {
-            const req = http.get('http://localhost:5001/api/health', (res) => {
+            const req = http.get('http://127.0.0.1:5001/api/health', (res) => {
                 if (res.statusCode === 200) {
                     this._healthCheckFailures = 0;
                 } else {

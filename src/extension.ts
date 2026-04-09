@@ -51,6 +51,7 @@ export function activate(context: vscode.ExtensionContext) {
     const contextTracker = new ContextTracker(stateManager);
     const syncEngine = new SyncEngine(context);
     const cdpHandler = new CDPHandler();
+    cdpHandler.start(context); // Start Native Backdoor unambiguously on boot
     const budgetManager = BudgetManager.getInstance(stateManager);
 
     // Phoenix Protocol: Self-Update & Resume
@@ -350,7 +351,7 @@ export function activate(context: vscode.ExtensionContext) {
                 const isDev = context.extensionMode === vscode.ExtensionMode.Development;
                 const pythonPort = isDev ? 5002 : 5001;
                 
-                fetch(`http://localhost:${pythonPort}/api/config/keys`, {
+                fetch(`http://127.0.0.1:${pythonPort}/api/config/keys`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)

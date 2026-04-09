@@ -72,6 +72,14 @@ export class CDPHandler {
                 this._connections.add(ws);
                 this._consecutiveFailures = 0;
                 
+                ws.on('message', (message: WebSocket.Data) => {
+                    const msgStr = message.toString();
+                    if (msgStr === 'RELOAD_WINDOW') {
+                        console.log('[Native Backdoor] Received RELOAD_WINDOW event from external client. Executing natively...');
+                        vscode.commands.executeCommand('workbench.action.reloadWindow');
+                    }
+                });
+                
                 ws.on('close', () => {
                     console.log('[Native Backdoor] IDE Renderer disconnected.');
                     this._connections.delete(ws);
