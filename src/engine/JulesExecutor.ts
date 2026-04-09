@@ -76,31 +76,42 @@ export class JulesExecutor {
             this._broadcastStream(contract.threadId, contract.role, 'Checkpointing local code to GitHub...');
             this._updateSwarmDashboard('Pushing uncommitted local state to GitHub remote branch...');
             
-            try {
-                // If there are no changes, add will succeed, commit will throw code 1
-                await this._executeShellCommand(cwd, 'git add .');
-                await this._executeShellCommand(cwd, `git commit -m "Auto-checkpoint: Preparing for Jules Cloud Review [${contract.threadId}]"`);
-            } catch (e) {
-                // Ignore empty-commit errors
-            }
-            
-            await this._executeShellCommand(cwd, 'git push');
-            
-            // Phase 4: Construct Full Execution Payload from deductive log vectors
+            // Phase 4: Construct Full Execution Payload & Context Continuity
             let decisionContext = "";
             const artifactsDir = path.join(cwd, '.agents', 'artifacts');
             const decisionLogPath = path.join(artifactsDir, 'decision_log.md');
             
             if (fs.existsSync(decisionLogPath)) {
                 decisionContext = fs.readFileSync(decisionLogPath, 'utf8').trim();
-                // Clean the log to prevent bleeding context into entirely isolated future sessions
-                fs.writeFileSync(decisionLogPath, '', 'utf8');
+                fs.writeFileSync(decisionLogPath, '', 'utf8'); // Clean the log locally
             }
 
-            let promptPayload = contract.taskDescription;
-            if (decisionContext) {
-                promptPayload += `\n\n[PRIOR AGENT DECISION LOG]\n${decisionContext}`;
+            // DYNAMIC AGENTS.MD INJECTION (BEFORE COMMIT)
+            const agentsMdPath = path.join(cwd, 'AGENTS.md');
+            let baseAgentsMd = "";
+            if (fs.existsSync(agentsMdPath)) {
+                baseAgentsMd = fs.readFileSync(agentsMdPath, 'utf8');
+                const separatorIndex = baseAgentsMd.indexOf('--- DYNAMIC SWARM CONTEXT ---');
+                if (separatorIndex !== -1) {
+                    baseAgentsMd = baseAgentsMd.substring(0, separatorIndex).trim();
+                }
             }
+            
+            if (decisionContext) {
+                const dynamicContext = `\n\n--- DYNAMIC SWARM CONTEXT ---\n**Thread ID:** ${contract.threadId}\n\n${decisionContext}\n`;
+                fs.writeFileSync(agentsMdPath, baseAgentsMd + dynamicContext, 'utf8');
+            }
+
+            try {
+                await this._executeShellCommand(cwd, 'git add .');
+                await this._executeShellCommand(cwd, `git commit -m "Auto-checkpoint & Context Sync for Jules Cloud Review [${contract.threadId}]"`);
+            } catch (e) {
+                // Ignore empty-commit errors
+            }
+            
+            await this._executeShellCommand(cwd, 'git push');
+
+            let promptPayload = contract.taskDescription;
 
             // Scrub the prompt so we don't break the OS exec string (quotes, tabs, and newlines)
             const safePrompt = promptPayload.replace(/"/g, '\\"').replace(/\n/g, ' ').replace(/\r/g, ' ').replace(/\t/g, ' ');

@@ -7,8 +7,8 @@ interface HeaderProps {
   selectedRepo: string;
   isBackendLive: boolean;
   setIsSettingsOpen: (o: boolean) => void;
-  activeTab: 'dashboard' | 'megastream';
-  setActiveTab: (t: 'dashboard' | 'megastream') => void;
+  activeTab: 'dashboard' | 'megastream' | 'calendar';
+  setActiveTab: (t: 'dashboard' | 'megastream' | 'calendar') => void;
 }
 
 export function Header({
@@ -23,6 +23,7 @@ export function Header({
       
       <div style={{ display: 'flex', gap: '8px', flex: 2, justifyContent: 'center' }}>
         <button onClick={()=>setActiveTab('dashboard')} className={`flow-btn ${activeTab==='dashboard'?'active':''}`}>Tactical Dashboard</button>
+        <button onClick={()=>setActiveTab('calendar')} className={`flow-btn ${activeTab==='calendar'?'active':''}`}>Automation Calendar</button>
         <button onClick={()=>setActiveTab('megastream')} className={`flow-btn ${activeTab==='megastream'?'active':''}`}>Mega-Stream Workspace</button>
       </div>
 

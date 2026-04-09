@@ -6,6 +6,7 @@ import { MegaStream } from './components/MegaStream';
 import { Header } from './components/layout/Header';
 import { PhaseTracker } from './components/layout/PhaseTracker';
 import { TacticalDashboard } from './components/layout/TacticalDashboard';
+import { AutomationCalendar } from './components/AutomationCalendar';
 
 export interface AgentRecord {
   id: string; name: string; type: string; status: string; load: number; llm_router?: string;
@@ -39,8 +40,10 @@ function App() {
   const [mutexes, setMutexes] = useState<MutexRecord[]>([]);
   const [activePhase, setActivePhase] = useState<number>(1);
   const [thoughtStream, setThoughtStream] = useState<string>("");
-  const [activeTab, setActiveTabState] = useState<'dashboard' | 'megastream'>(() => {
-    return window.location.hash.includes('megastream') ? 'megastream' : 'dashboard';
+  const [activeTab, setActiveTabState] = useState<'dashboard' | 'megastream' | 'calendar'>(() => {
+    if (window.location.hash.includes('megastream')) return 'megastream';
+    if (window.location.hash.includes('calendar')) return 'calendar';
+    return 'dashboard';
   });
   const [githubRepos, setGithubRepos] = useState<{name: string, full_name: string}[]>([]);
   const [selectedRepo, setSelectedRepo] = useState("");
@@ -54,7 +57,7 @@ function App() {
     }, 5500); // Exists for essentially the length of the animation
   };
 
-  const setActiveTab = (tab: 'dashboard' | 'megastream') => {
+  const setActiveTab = (tab: 'dashboard' | 'megastream' | 'calendar') => {
     setActiveTabState(tab);
     window.location.hash = tab === 'dashboard' ? '' : tab;
   };
@@ -244,7 +247,7 @@ function App() {
 
       <PhaseTracker activePhase={activePhase} />
 
-      {activeTab === 'dashboard' ? (
+      {activeTab === 'dashboard' && (
         <TacticalDashboard 
           agents={agents}
           tasks={tasks}
@@ -262,9 +265,17 @@ function App() {
           handleDispatchAction={handleDispatchAction}
           handleRouterChange={handleRouterChange}
         />
-      ) : (
+      )}
+      
+      {activeTab === 'megastream' && (
         <div style={{flex: 1, overflow: 'hidden'}}>
             <MegaStream thoughtStream={thoughtStream} onDispatchAction={handleDispatchAction} agents={agents} />
+        </div>
+      )}
+
+      {activeTab === 'calendar' && (
+        <div style={{flex: 1, overflow: 'hidden'}}>
+            <AutomationCalendar />
         </div>
       )}
 
