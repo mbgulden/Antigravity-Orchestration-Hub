@@ -127,6 +127,7 @@
         "compile": "tsc -noEmit",
         "watch": "node esbuild.config.mjs --watch",
         "dashboard:build": "cd commander-dashboard && npm install && npm run build",
+        "daemon:setup": "pip install -r .agents/skills/swarm_orchestrator/requirements.txt",
         "package": "npm run dashboard:build && node esbuild.config.mjs --production && npx @vscode/vsce package",
         "build": "node esbuild.config.mjs --production",
         "version:patch": "npm version patch",

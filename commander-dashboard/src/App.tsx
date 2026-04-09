@@ -106,35 +106,63 @@ function App() {
     };
     syncDashboard();
 
-    const sse = new EventSource(`${API_BASE}/api/stream`);
-    sse.onmessage = (event) => {
-        try {
-            const val = JSON.parse(event.data);
-            if (val.type === 'telemetry') {
-                setTelemetry(prev => [...prev, val.data].slice(-100));
-                
-                // Fire Toasts for high-priority telemetry
-                if (val.data.level === 'jules' || val.data.level === 'success') {
-                    addToast(val.data.msg, val.data.level);
+    let sse: EventSource | null = null;
+    let reconnectAttempts = 0;
+
+    const connectSSE = () => {
+        if (!active) return;
+        if (sse) sse.close();
+        
+        sse = new EventSource(`${API_BASE}/api/stream`);
+        
+        sse.onmessage = (event) => {
+            try {
+                const val = JSON.parse(event.data);
+                if (val.type === 'telemetry') {
+                    setTelemetry(prev => [...prev, val.data].slice(-100));
+                    
+                    // Fire Toasts for high-priority telemetry
+                    if (val.data.level === 'jules' || val.data.level === 'success') {
+                        addToast(val.data.msg, val.data.level);
+                    }
+                } else if (val.type === 'thought_delta') {
+                    setThoughtStream(prev => prev + val.data.text);
+                } else if (val.type === 'phase_change') {
+                    setActivePhase(val.data.phase);
+                    if (val.data.phase === 3) addToast("Swarm Pipeline Handoff Initialized", "info");
+                    if (val.data.phase === 7) addToast("Architecture Verification Standard Approved", "success");
+                } else if (val.type === 'vision_amended') {
+                    syncDashboard();
+                    addToast("Vision Payload amended into Swarm Context", "success");
                 }
-            } else if (val.type === 'thought_delta') {
-                setThoughtStream(prev => prev + val.data.text);
-            } else if (val.type === 'phase_change') {
-                setActivePhase(val.data.phase);
-                if (val.data.phase === 3) addToast("Swarm Pipeline Handoff Initialized", "info");
-                if (val.data.phase === 7) addToast("Architecture Verification Standard Approved", "success");
-            } else if (val.type === 'vision_amended') {
-                syncDashboard();
-                addToast("Vision Payload amended into Swarm Context", "success");
+            } catch(e) {}
+        };
+        
+        sse.onerror = () => {
+            setIsBackendLive(false);
+            if (sse) {
+                sse.close();
+                sse = null;
             }
-        } catch(e) {}
+            
+            // Exponential backoff logic: 1s, 2s, 4s, 8s... capping at 30s
+            const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 30000);
+            reconnectAttempts++;
+            
+            setTimeout(() => {
+                syncDashboard();
+                connectSSE();
+            }, delay);
+        };
+        
+        sse.onopen = () => {
+            setIsBackendLive(true);
+            reconnectAttempts = 0; // Reset consecutive failures
+            syncDashboard();
+        };
     };
-    sse.onerror = () => {
-        setIsBackendLive(false);
-        sse.close();
-        setTimeout(syncDashboard, 5000);
-    };
-    sse.onopen = () => setIsBackendLive(true);
+
+    connectSSE();
 
     const handlePaste = async (e: ClipboardEvent) => {
         const items = e.clipboardData?.items;
@@ -161,7 +189,7 @@ function App() {
 
     return () => {
       active = false;
-      sse.close();
+      if (sse) sse.close();
       window.removeEventListener('paste', handlePaste);
     };
   }, []);

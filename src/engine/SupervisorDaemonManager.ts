@@ -9,30 +9,41 @@ export class SupervisorDaemonManager {
     private _pythonDaemonProc?: cp.ChildProcess;
     private _reactServer?: http.Server;
     private _isShuttingDown: boolean = false;
+    private _outputChannel: vscode.OutputChannel;
+    private _healthCheckFailures: number = 0;
+    private _healthCheckTimer?: NodeJS.Timeout;
 
     constructor(context: vscode.ExtensionContext) {
         this._context = context;
+        this._outputChannel = vscode.window.createOutputChannel('Antigravity Daemon');
     }
 
     public start() {
         this._isShuttingDown = false;
         this.spawnPythonDaemon();
         this.startStaticServer();
+        this.startHealthCheck();
     }
 
     private spawnPythonDaemon() {
         if (this._isShuttingDown) return;
 
         const daemonDir = path.join(this._context.extensionPath, '.agents', 'skills', 'swarm_orchestrator');
-        console.log(`[SupervisorDaemonManager] Spawning Python Daemon from: ${daemonDir}`);
+        this._outputChannel.appendLine(`[SupervisorDaemonManager] Spawning Python Daemon from: ${daemonDir}`);
 
         this._pythonDaemonProc = cp.spawn('python', ['supervisor_daemon.py'], { cwd: daemonDir });
 
-        this._pythonDaemonProc.stdout?.on('data', (data) => console.log(`[Daemon] ${data}`));
-        this._pythonDaemonProc.stderr?.on('data', (data) => console.warn(`[Daemon Error] ${data}`));
+        this._pythonDaemonProc.stdout?.on('data', (data) => {
+            this._outputChannel.append(`[STDOUT] ${data}`);
+        });
+        
+        this._pythonDaemonProc.stderr?.on('data', (data) => {
+            this._outputChannel.append(`[STDERR] ${data}`);
+            console.warn(`[Daemon Error] ${data}`);
+        });
 
         this._pythonDaemonProc.on('close', (code) => {
-            console.log(`[SupervisorDaemonManager] Python Daemon exited with code ${code}`);
+            this._outputChannel.appendLine(`[SupervisorDaemonManager] Python Daemon exited with code ${code}`);
             this._pythonDaemonProc = undefined;
             // Immediate Resuscitation if not expected shutdown
             if (!this._isShuttingDown) {
@@ -40,6 +51,44 @@ export class SupervisorDaemonManager {
                 setTimeout(() => this.spawnPythonDaemon(), 3000);
             }
         });
+    }
+
+    private startHealthCheck() {
+        if (this._isShuttingDown) return;
+
+        this._healthCheckTimer = setTimeout(() => {
+            const req = http.get('http://localhost:5001/api/health', (res) => {
+                if (res.statusCode === 200) {
+                    this._healthCheckFailures = 0;
+                } else {
+                    this._healthCheckFailures++;
+                }
+                this.startHealthCheck();
+            });
+
+            req.on('error', (err) => {
+                this._healthCheckFailures++;
+                this._outputChannel.appendLine(`[HealthCheck] Failed to ping daemon: ${err.message}`);
+                
+                if (this._healthCheckFailures >= 3) {
+                    this._outputChannel.appendLine(`[HealthCheck] 3 consecutive failures. Restarting daemon...`);
+                    vscode.window.showWarningMessage('Antigravity Daemon unresponsive. Restarting...');
+                    this._healthCheckFailures = 0;
+                    if (this._pythonDaemonProc) {
+                        try {
+                            this._pythonDaemonProc.kill('SIGKILL');
+                        } catch (e) {
+                            // Ignore kill errors
+                        }
+                        this._pythonDaemonProc = undefined;
+                    }
+                    this.spawnPythonDaemon();
+                }
+                this.startHealthCheck();
+            });
+
+            req.end();
+        }, 10000); // Check every 10 seconds
     }
 
     private startStaticServer() {
@@ -100,6 +149,9 @@ export class SupervisorDaemonManager {
 
     public dispose() {
         this._isShuttingDown = true;
+        if (this._healthCheckTimer) {
+            clearTimeout(this._healthCheckTimer);
+        }
         console.log('[SupervisorDaemonManager] Tearing down managed processes...');
         if (this._pythonDaemonProc) {
             this._pythonDaemonProc.kill('SIGTERM');
@@ -107,5 +159,6 @@ export class SupervisorDaemonManager {
         if (this._reactServer) {
             this._reactServer.close();
         }
+        this._outputChannel.dispose();
     }
 }

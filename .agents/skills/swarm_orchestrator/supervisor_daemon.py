@@ -178,6 +178,7 @@ active_model: str = "gemini-3.1-pro"
 
 
 @app.route("/", methods=["GET"])
+@app.route("/api/health", methods=["GET"])
 def index():
     """Health check and service discovery endpoint."""
     return jsonify(
