@@ -133,7 +133,6 @@
         }
     },
     "scripts": {
-        "vscode:prepublish": "echo 'Bypassed prepublish'",
         "compile": "tsc -noEmit",
         "watch": "node esbuild.config.mjs --watch",
         "dashboard:build": "cd commander-dashboard && npm install && npm run build",
