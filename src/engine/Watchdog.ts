@@ -34,7 +34,6 @@ export class Watchdog {
      */
     public ping() {
         this._lastActivityTime = Date.now();
-        // console.log('[Watchdog] Activity pinged.');
     }
 
     public start() {
