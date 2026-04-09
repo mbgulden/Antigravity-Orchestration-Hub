@@ -170,11 +170,20 @@ export class PhoenixProtocol {
                                             input.value = "${intent.targetConversation}";
                                             input.dispatchEvent(new Event('input', { bubbles: true }));
                                             setTimeout(() => {
-                                                const firstItem = document.querySelector('.quick-input-list .monaco-list-row');
-                                                if (firstItem) {
-                                                    firstItem.click();
-                                                }
-                                            }, 500);
+                                                // First Enter: Confirm conversation selection
+                                                const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true });
+                                                input.dispatchEvent(enterEvent);
+                                                
+                                                // Second Enter: Confirm 'Open in same window' default option
+                                                setTimeout(() => {
+                                                    const secondEnter = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true });
+                                                    if (document.activeElement) {
+                                                        document.activeElement.dispatchEvent(secondEnter);
+                                                    } else {
+                                                        document.dispatchEvent(secondEnter);
+                                                    }
+                                                }, 800);
+                                            }, 800);
                                         }
                                     }, 500);
                                 }
