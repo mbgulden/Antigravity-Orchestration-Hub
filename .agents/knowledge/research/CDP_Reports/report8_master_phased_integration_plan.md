@@ -50,7 +50,7 @@ Integrate OpenClaw as the external messaging gateway and implement smart model r
 | Action | File | What Changes |
 |:---|:---|:---|
 | AUDIT | `.agents/skills/swarm_orchestrator/supervisor_daemon.py` | Verify all Python dependencies are available, add graceful error handling for missing packages |
-| MODIFY | `src/engine/SupervisorDaemonManager.ts` | Add health-check ping loop: every 10s, HTTP GET to `localhost:5001/api/health`. If 3 consecutive failures, restart the daemon. Log stderr output to the VS Code Output Channel for diagnostics |
+| MODIFY | `src/engine/SupervisorDaemonManager.ts` | Add health-check ping loop: every 10s, HTTP GET to `localhost:5001/api/health`. If 3 consecutive failures, restart the daemon. Log stderr output to the Antigravity.exe Output Channel for diagnostics |
 | MODIFY | `commander-dashboard/src/App.tsx` | Add a visible "Backend Status" indicator with reconnection logic. Currently `isBackendLive` is set but the SSE reconnection is a single `setTimeout(5000)` — needs exponential backoff |
 | CREATE | `.agents/skills/swarm_orchestrator/requirements.txt` | Pin all Python dependencies so `pip install -r requirements.txt` works on any machine |
 | MODIFY | `package.json` | Add a `"daemon:setup"` script that runs `pip install -r .agents/skills/swarm_orchestrator/requirements.txt` |
@@ -75,7 +75,7 @@ Integrate OpenClaw as the external messaging gateway and implement smart model r
 | CREATE | `src/engine/ModelRouter.ts` | New file. Implements an OpenAI-compatible client that routes requests to local Ollama/vLLM endpoints (`http://localhost:11434/v1/chat/completions` or `http://gpu-server:8000/v1/chat/completions`). Falls back to Gemini API if local is unavailable. |
 | MODIFY | `src/engine/SwarmPlanner.ts` | Replace `_decomposePromptWithGemini()` with a call to `ModelRouter.chat()`. The system prompt stays identical. Only the transport layer changes. |
 | MODIFY | `src/engine/LocalExecutor.ts` | Implement actual execution logic: call local Ollama endpoint for simple code generation tasks, write results to workspace files |
-| ADD | VS Code Settings (`package.json` contributes.configuration) | Add `autoContinue.localModelEndpoint` setting (default: `http://localhost:11434`) and `autoContinue.localModelName` setting (default: `qwen3-coder-32b`) |
+| ADD | Antigravity.exe Settings (`package.json` contributes.configuration) | Add `autoContinue.localModelEndpoint` setting (default: `http://localhost:11434`) and `autoContinue.localModelName` setting (default: `qwen3-coder-32b`) |
 
 ### Key Functions/Code References
 - `SwarmPlanner._decomposePromptWithGemini()` (line 30-146) — replace HTTPS call with ModelRouter

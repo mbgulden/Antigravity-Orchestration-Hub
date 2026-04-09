@@ -39,7 +39,7 @@ Is the Backdoor method more sustainable than CDP or Extension APIs?
 3. **Native DOM Backdoor (What you proposed)**: **Most sustainable for a true Sovereign Cluster.**
    - It cannot be blocked by networking limits because it operates within the app itself.
    - It cannot be detached by accidentally dropping the `--remote-debugging-port` startup flag.
-   - **The Caveat**: Because it relies on patching `workbench.html`, it will break every time VS Code (Antigravity IDE) pushes a major core update. **However**, the `native_supersmooth_patcher` already has the infrastructure (`watcher.js` + `checksum.js`) to detect updates, re-patch the files, and silently bypass the Corrupt Installation warnings.
+   - **The Caveat**: Because it relies on patching `workbench.html`, it will break every time Antigravity.exe pushes a major core update. **However**, the `native_supersmooth_patcher` already has the infrastructure (`watcher.js` + `checksum.js`) to detect updates, re-patch the files, and silently bypass the Corrupt Installation warnings.
 
 ### Final Recommendation
 You should pivot away from CDP. 

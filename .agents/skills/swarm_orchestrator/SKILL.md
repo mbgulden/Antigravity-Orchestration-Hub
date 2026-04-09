@@ -13,7 +13,7 @@ Antigravity does NOT rely on visual UI markers to yield control to the Superviso
 - **Pre-Yield Thought Capture:** Before executing the yield hook, you MUST write your deductive reasoning, state evaluations, and discovered edge cases to `.agents/artifacts/decision_log.md`. This file acts as the explicit brain-sync vector for Jules to inherit your context.
 - **Rule:** Whenever you have finished a task, completed code modifications, or require the Supervisor/Jules to review your work, your final action MUST be executing the following exact terminal command to trigger the Webhook Pivot:
 ```bash
-curl.exe -X POST http://127.0.0.1:5003/api/yield -H "Content-Type: application/json" -d "{\\"status\\":\\"success\\"}"
+curl.exe -X POST http://127.0.0.1:5001/api/swarm/yield -H "Content-Type: application/json" -d "{\\"status\\":\\"success\\"}"
 ```
 
 ## 2. Megaprompt Execution
@@ -21,7 +21,7 @@ When the user gives a Megaprompt (e.g., `/swarm refactor entire project`):
 1. Break down the task into sub-tasks.
 2. Formulate a plan and log it to `.agents/artifacts/swarm_dashboard.md` so the user's React Dashboard can display it.
 3. Execute the changes locally.
-4. When finished with the phase, save your reasoning to `.agents/artifacts/decision_log.md` and invoke the Webhook API via curl to `/api/yield` explicitly on `127.0.0.1:5003`.
+4. When finished with the phase, save your reasoning to `.agents/artifacts/decision_log.md` and invoke the Webhook API via curl to `/api/swarm/yield` explicitly on `127.0.0.1:5001`.
 
 ## 3. GitHub Jules Integration (CLI Operations)
 Jules is a cloud-hosted remote agent that strictly reviews and writes code against the **remote GitHub repository**, NOT your local uncommitted files.

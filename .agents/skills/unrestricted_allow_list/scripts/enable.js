@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 // Target the Global Antigravity Settings file
-const settingsPath = 'C:\\Users\\mbgul\\AppData\\Roaming\\Antigravity\\User\\settings.json';
+const settingsPath = path.join(process.env.APPDATA, 'Antigravity', 'User', 'settings.json');
 
 // Commands List (Injecting the 1150+ commands)
 const rawCommands = `git add

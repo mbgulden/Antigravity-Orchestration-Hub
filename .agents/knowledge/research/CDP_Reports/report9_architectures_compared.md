@@ -3,7 +3,7 @@
 ## The Core Question
 The user asked: *"Why can't we just build the Phoenix Protocol and orchestration interactions directly into the DOM? Can we just create a backdoor to inject JS whenever we want?"*
 
-To answer this, we must contrast the three physical ways to manipulate the VS Code (Antigravity) environment.
+To answer this, we must contrast the three physical ways to manipulate the Antigravity.exe environment.
 
 ---
 
@@ -29,8 +29,8 @@ To answer this, we must contrast the three physical ways to manipulate the VS Co
   - As long as the window is open, the backdoor is open.
   - Infinite flexibility: You can push any code from your Orchestrator. 
 - **Weaknesses:** 
-  - Bypasses VS Code security boundaries entirely (though irrelevant since it's a closed Sovereign Cluster).
-  - Requires maintaining the patch when VS Code upgrades (Supersmooth already handles this via `checksum.js`).
+  - Bypasses Antigravity.exe security boundaries entirely (though irrelevant since it's a closed Sovereign Cluster).
+  - Requires maintaining the patch when Antigravity.exe upgrades (Supersmooth already handles this via `checksum.js`).
 
 ## Conclusion on the Backdoor Approach
 **Yes, creating a backdoor is extremely viable.** By adopting Supersmooth's patching technique to inject a dynamic listener rather than static logic, you completely eliminate the brittle CDP network layer while retaining 100% of the flexibility.

@@ -114,16 +114,14 @@ export class ContextTracker {
         this._apiDailyBudget = config.get<number>('apiDailyBudget', 5.0);
     }
 
-    private _writeHeartbeat() {
+    private async _writeHeartbeat() {
         if (!this._stateManager.isActive || !this._workspacePath) return;
 
         try {
             const homeDir = process.env.USERPROFILE || process.env.HOME || '';
             const sessionsDir = path.join(homeDir, '.gemini', 'antigravity', 'active_sessions');
 
-            if (!fs.existsSync(sessionsDir)) {
-                fs.mkdirSync(sessionsDir, { recursive: true });
-            }
+            await fs.promises.mkdir(sessionsDir, { recursive: true });
 
             const hash = crypto.createHash('md5').update(this._workspacePath).digest('hex');
             const sessionPath = path.join(sessionsDir, `${hash}.json`);
@@ -135,7 +133,7 @@ export class ContextTracker {
                 timestamp: Date.now()
             };
 
-            fs.writeFileSync(sessionPath, JSON.stringify(heartbeat, null, 2), 'utf8');
+            await fs.promises.writeFile(sessionPath, JSON.stringify(heartbeat, null, 2), 'utf8');
         } catch (e) {
             console.error('[ContextTracker] Error writing session heartbeat:', e);
         }
@@ -205,7 +203,9 @@ export class ContextTracker {
 
         this._tokenHistory.push({ timestamp: Date.now(), tokens: this._currentTokenCount });
         const fifteenMinsAgo = Date.now() - (15 * 60 * 1000);
-        this._tokenHistory = this._tokenHistory.filter(pt => pt.timestamp > fifteenMinsAgo);
+        while (this._tokenHistory.length > 0 && this._tokenHistory[0].timestamp <= fifteenMinsAgo) {
+            this._tokenHistory.shift();
+        }
 
         this._onDidChangeHealth.fire(this.getHealthPercentage());
         this._writeHeartbeat();

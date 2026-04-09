@@ -16,6 +16,7 @@ export class SwarmLockManager {
     private readonly LOCK_FILE = '.antigravity/swarm_locks.json';
     private _workspaceRoot: string | undefined;
     private _fileWatcher: vscode.FileSystemWatcher | undefined;
+    private _cachedLocks: FileLock[] | null = null;
 
     private _onLockChanged = new vscode.EventEmitter<void>();
     public readonly onLockChanged = this._onLockChanged.event;
@@ -36,7 +37,10 @@ export class SwarmLockManager {
         const pattern = new vscode.RelativePattern(path.dirname(lockPath), path.basename(lockPath));
         this._fileWatcher = vscode.workspace.createFileSystemWatcher(pattern);
 
-        const notifyChange = () => this._onLockChanged.fire();
+        const notifyChange = () => {
+            this._cachedLocks = null;
+            this._onLockChanged.fire();
+        };
         this._fileWatcher.onDidChange(notifyChange);
         this._fileWatcher.onDidCreate(notifyChange);
         this._fileWatcher.onDidDelete(notifyChange);
@@ -65,12 +69,15 @@ export class SwarmLockManager {
      * Reads all active locks from the shared file.
      */
     private _readLocks(): FileLock[] {
+        if (this._cachedLocks !== null) return this._cachedLocks;
+
         const lockPath = this._getLockFilePath();
         if (!lockPath || !fs.existsSync(lockPath)) return [];
 
         try {
             const content = fs.readFileSync(lockPath, 'utf8');
-            return JSON.parse(content) as FileLock[];
+            this._cachedLocks = JSON.parse(content) as FileLock[];
+            return this._cachedLocks;
         } catch (e) {
             console.error('[SwarmLockManager] Error reading lock file', e);
             return [];
@@ -85,6 +92,7 @@ export class SwarmLockManager {
         if (!lockPath) return;
 
         try {
+            this._cachedLocks = locks;
             fs.writeFileSync(lockPath, JSON.stringify(locks, null, 2), 'utf8');
             this._onLockChanged.fire();
         } catch (e) {

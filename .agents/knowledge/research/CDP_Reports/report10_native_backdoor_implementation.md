@@ -1,12 +1,12 @@
 # Report 10: Building the Native DOM Backdoor & Phoenix Protocol
 
 ## The Concept
-If we adopt the "Native DOM Backdoor", we no longer need `cdpHandler.ts` or `--remote-debugging-port`. Instead, we embed a persistent listener into the application shell.
+By adopting the "Native DOM Backdoor", we no longer need the legacy `--remote-debugging-port` polling. Instead, we have embedded a persistent listener directly into the application shell.
 
 ### What It Looks Like in Practice
 
 #### Step 1: The Patch (`workbench.html` modification)
-We use the Supersmooth script to append this single block to `workbench.html` before instantiation:
+We used the Supersmooth script to append this single block to `workbench.html` before instantiation:
 ```html
 <script>
   (function initAntigravityBackdoor() {
@@ -58,4 +58,4 @@ With the Native Backdoor, we just push the observer payload once. Furthermore, t
 **"Seems like that wouldn't be too hard and would get us exactly what we want, right?"**
 Yes. You are absolutely correct. By merging **Supersmooth's injection methodology** with **CDP's dynamic payload capabilities**, we get the best of both worlds. The complexity drops massively. We no longer write diagnostic probes testing ports `9000-9005` or debugging `winnat` blocks. 
 
-If VS Code is rendering pixels, the backdoor is active.
+If Antigravity.exe is rendering pixels, the backdoor is active.

@@ -58,4 +58,4 @@ button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, b
 ## Lever 4: Autonomous Hunk Acceptance (DOM Polling)
 In `modules/ClickingEngine.ts` (bundled into the payload), the injection payload loops every `800ms` identifying raw confirmation blocks. By identifying specific CSS classes like `cline-accept`, `continue-confirm`, and evaluating if they are rendered in the visible viewport, it accepts code without human interaction automatically.
 
-**These 4 levers represent the sum total control authority required to turn a manual VS Code environment into a fully automated sovereign workflow.**
+**These 4 levers represent the sum total control authority required to turn a manual Antigravity.exe environment into a fully automated sovereign workflow.**

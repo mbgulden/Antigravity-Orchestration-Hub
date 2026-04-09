@@ -31,7 +31,7 @@ from auto_throttle import (
     get_throttle_config
 )
 
-WORKSPACE_DIR = r"C:\Users\mbgul\Dropbox\Workshop\Antigravity Orchestration Hub"
+WORKSPACE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 ARTIFACTS_DIR = os.path.join(WORKSPACE_DIR, ".agents", "artifacts")
 DB_PATH = os.path.join(
     WORKSPACE_DIR, ".agents", "skills", "swarm_orchestrator", "swarm_state.db"
@@ -555,10 +555,10 @@ def get_allow_list_queue():
     conn.close()
     return jsonify({}), 200
 
-@app.route("/api/cdp/force-yield", methods=["POST"])
+@app.route("/api/swarm/yield", methods=["POST"])
 def force_yield():
     """
-    Force a yield signal triggered dynamically from the React dashboard, CDP layer,
+    Force a yield signal triggered dynamically from the React dashboard, native CDP layer,
     or the Antigravity agent shell webhook.
     """
     log_telemetry("Antigravity yielded via Webhook. Supervisor taking control.", "warning")

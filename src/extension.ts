@@ -26,6 +26,7 @@ import { UnitTestingBoltOn } from './boltons/impl/UnitTestingBoltOn';
 import { ExternalBoltOnAdapter } from './boltons/ExternalBoltOnAdapter';
 import { SupervisorDaemonManager } from './engine/SupervisorDaemonManager';
 import { PhoenixProtocol } from './engine/PhoenixProtocol';
+import { OrchestratorAgent } from './engine/OrchestratorAgent';
 
 import { checkGlobalTOS } from './utils/tos';
 import { registerToggleCommand } from './commands/ToggleCommand';
@@ -114,6 +115,7 @@ export function activate(context: vscode.ExtensionContext) {
     };
 
     const watchdog = new Watchdog(stateManager, handleRecovery);
+    const orchestratorAgent = new OrchestratorAgent(stateManager, contextTracker, contractManager, cdpHandler);
 
     // Helper to attempt running the accepting commands ensuring the webview can process them
     const executeAcceptCommands = async (commandsList: string[]): Promise<boolean> => {
@@ -329,6 +331,7 @@ export function activate(context: vscode.ExtensionContext) {
             pollingEngine.start();
             watchdog.start();
             systemOptimizer.start();
+            orchestratorAgent.start();
 
             // Native patches are applied manually via command palette or agent scripts.
             // DO NOT auto-invoke here — Antigravity's integrity checker reverts patches

@@ -5,7 +5,7 @@
 ### The Honest Risk Assessment
 
 **What Antigravity Hub Does (Technically)**:
-- Uses Chrome DevTools Protocol (CDP) to connect to VS Code's internal Chromium renderer
+- Uses Chrome DevTools Protocol (CDP) to connect to Antigravity.exe's internal Chromium renderer
 - Injects JavaScript into the webview to click buttons, inject prompts, and observe DOM mutations
 - Automates the "Accept" and "Run" approval workflow that normally requires human clicks
 
@@ -18,7 +18,7 @@
 
 | Factor | Risk Level | Reasoning |
 |:---|:---|:---|
-| CDP connection to local VS Code | **Very Low** | This is your own machine, your own browser process. CDP is a standard dev tool. |
+| CDP connection to local Antigravity.exe | **Very Low** | This is your own machine, your own browser process. CDP is a standard dev tool. |
 | Auto-clicking "Accept" buttons | **Low** | You are automating YOUR OWN approval workflow. Google's agent mode does the same thing. |
 | Injecting prompts via CDP | **Low-Medium** | This mimics human typing. As long as you're not exceeding rate limits, it's indistinguishable from normal use. |
 | Scraping conversation data via MutationObserver | **Medium** | This reads DOM content from Google's UI. If done at extremely high frequency, it *could* trigger anti-abuse flags. |
@@ -30,8 +30,8 @@
 3. **User-initiated workflows**: Every automated action traces back to a human command (clicking "Dispatch" on the dashboard, or the Orchestrator decomposing a user-provided megaprompt). This maintains "Human in the Loop" (HiTL).
 
 ### What If They Patch It?
-- **Likelihood**: Low in the short term. VS Code's CDP port is a core debugging feature that thousands of extensions rely on.
-- **If they restrict CDP**: They would break Playwright, Puppeteer, and every VS Code extension that uses webview messaging. This is extremely unlikely.
+- **Likelihood**: Low in the short term. Antigravity.exe's CDP port is a core debugging feature that thousands of extensions rely on.
+- **If they restrict CDP**: They would break Playwright, Puppeteer, and every Antigravity.exe extension that uses webview messaging. This is extremely unlikely.
 - **If they add anti-automation to the sidebar**: The `auto_accept.ts` payload targets generic CSS selectors (`button`, `textarea`, ARIA labels). If Google changes their class names, you would need to update the selectors — typically a 30-minute patch.
 - **Nuclear option**: If Google locks down the sidebar entirely, you pivot to OpenClaw + local models, which is entirely under your control.
 
@@ -59,7 +59,7 @@ For your "always-on phone access" requirement, there are two viable architecture
 │  │   Ollama /   │  │      Docker Webtop       │ │
 │  │    vLLM      │  │  ┌────────────────────┐  │ │
 │  │  (Qwen3-32B) │  │  │  Antigravity IDE   │  │ │
-│  │  (DeepSeek)  │  │  │  (full VS Code)    │  │ │
+│  │  (DeepSeek)  │  │  │  (full Antigravity.exe)    │  │ │
 │  └──────┬───────┘  │  └────────┬───────────┘  │ │
 │         │          │           │               │ │
 │  ┌──────┴──────────┴───────────┴─────────────┐ │ │
