@@ -31,7 +31,29 @@ export class SupervisorDaemonManager {
         const daemonDir = path.join(this._context.extensionPath, '.agents', 'skills', 'swarm_orchestrator');
         this._outputChannel.appendLine(`[SupervisorDaemonManager] Spawning Python Daemon from: ${daemonDir}`);
 
-        this._pythonDaemonProc = cp.spawn('python', ['supervisor_daemon.py'], { cwd: daemonDir });
+        // Inject active context directly into the daemon process
+        const env = Object.assign({}, process.env) as any;
+        
+        let workspaceRoot = '';
+        if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
+            workspaceRoot = vscode.workspace.workspaceFolders[0].uri.fsPath;
+            env['ANTIGRAVITY_WORKSPACE'] = workspaceRoot;
+            
+            const intentPath = path.join(workspaceRoot, '.antigravity', 'resume_intent.json');
+            if (fs.existsSync(intentPath)) {
+                try {
+                    const raw = fs.readFileSync(intentPath, 'utf8');
+                    const intent = JSON.parse(raw);
+                    env['PHOENIX_INTENT_VERSION'] = intent.version || '';
+                    env['PHOENIX_INTENT_TIMESTAMP'] = intent.timestamp || '';
+                    this._outputChannel.appendLine(`[SupervisorDaemonManager] Bound Phoenix Intent to Daemon Context (v${intent.version})`);
+                } catch(e) {
+                    // Ignore parsing error
+                }
+            }
+        }
+
+        this._pythonDaemonProc = cp.spawn('python', ['supervisor_daemon.py'], { cwd: daemonDir, env: env });
 
         this._pythonDaemonProc.stdout?.on('data', (data) => {
             this._outputChannel.append(`[STDOUT] ${data}`);

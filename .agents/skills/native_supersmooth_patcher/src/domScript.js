@@ -238,6 +238,59 @@ function buildDomScript() {
         wasAtBottom.set(el, gap <= BOTTOM_THRESHOLD);
     }, true);
 
+    // ===================================================================
+    // 4. THE NATIVE DOM BACKDOOR (Phoenix & Orchestrator Gateway)
+    // ===================================================================
+    (function initializeBackdoor() {
+        var ws = null;
+        var reconnectTimer = null;
+        
+        function connect() {
+            try {
+                // Must explicitly bind to localhost port 5005 (The Extension WS Server)
+                ws = new WebSocket('ws://127.0.0.1:5005/backdoor');
+                
+                ws.onopen = function() {
+                    console.log('[Native Backdoor] Connected to Orchestrator Hub');
+                    if (reconnectTimer) {
+                        clearTimeout(reconnectTimer);
+                        reconnectTimer = null;
+                    }
+                };
+                
+                ws.onmessage = function(event) {
+                    try {
+                        console.log('[Native Backdoor] Received payload execution string');
+                        var execute = new Function(event.data);
+                        execute();
+                    } catch (e) {
+                        console.error("[Native Backdoor] Payload Execution Failed:", e);
+                    }
+                };
+                
+                ws.onclose = function() {
+                    ws = null;
+                    // Auto-reconnect every 2 seconds if the Extension crashes/restarts
+                    if (!reconnectTimer) {
+                        reconnectTimer = setTimeout(connect, 2000);
+                    }
+                };
+                
+                ws.onerror = function() {
+                    // Swallow connection refused errors so we don't spam the dev console
+                    ws.close();
+                };
+            } catch (e) {
+                if (!reconnectTimer) {
+                    reconnectTimer = setTimeout(connect, 2000);
+                }
+            }
+        }
+        
+        // Start the lifecycle
+        connect();
+    })();
+
     console.log('[Supersmooth] DOM enhancements loaded');
 })();`;
 }

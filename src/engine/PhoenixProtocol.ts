@@ -19,8 +19,11 @@ interface ResumeIntent {
 /** Maximum age (ms) for a resume intent to be considered fresh */
 const MAX_INTENT_AGE_MS = 5 * 60 * 1000; // 5 minutes
 
-/** Delay (ms) after activation before attempting CDP injection */
-const RESUME_DELAY_MS = 15000;
+/** Polling loop interval to check if the exact UI target is mounted */
+const UI_POLL_INTERVAL_MS = 5000;
+
+/** Maximum UI polling retries before aborting the injection (36 * 5s = 3 minutes) */
+const MAX_UI_POLL_RETRIES = 36;
 
 /** Polling interval (ms) for the phoenix trigger file watcher */
 const TRIGGER_POLL_MS = 2000;
@@ -130,27 +133,35 @@ export class PhoenixProtocol {
                 return;
             }
 
-            console.log(`[Phoenix] Fresh resume intent found for v${intent.version}. Waiting ${RESUME_DELAY_MS / 1000}s for UI...`);
-            vscode.window.showInformationMessage(
-                `Phoenix Protocol: Extension updated to v${intent.version}. Resuming conversation in ${RESUME_DELAY_MS / 1000} seconds...`
-            );
+            console.log(`[Phoenix] Fresh resume intent found for v${intent.version}. Initiating asynchronous UI polling...`);
+            vscode.window.showInformationMessage(`Phoenix Protocol Active: Waiting for UI to stabilize before resuming conversation...`);
 
-            // Wait for the Antigravity sidebar and CDP connections to fully stabilize
-            await new Promise(resolve => setTimeout(resolve, RESUME_DELAY_MS));
+            // Dynamically poll for the UI target instead of a blind timeout
+            let uiReady = false;
+            let attempts = 0;
+
+            while (attempts < MAX_UI_POLL_RETRIES && !uiReady) {
+                attempts++;
+                uiReady = await this._cdpHandler.isUITargetReady();
+                
+                if (!uiReady) {
+                    console.log(`[Phoenix] UI not ready (Attempt ${attempts}/${MAX_UI_POLL_RETRIES}). Waiting ${UI_POLL_INTERVAL_MS}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, UI_POLL_INTERVAL_MS));
+                }
+            }
 
             const prompt = intent.prompt || `Continue. I just updated the extension to version ${intent.version}. Please pick up exactly where we left off.`;
 
-            if (this._cdpHandler.isConnected()) {
-                await this._cdpHandler.injectPrompt(prompt);
-                console.log('[Phoenix] Resume prompt injected successfully via CDP!');
-                vscode.window.showInformationMessage('Phoenix Protocol: Resume prompt injected! The agent will continue momentarily.');
+            if (uiReady) {
+                const success = await this._cdpHandler.injectPrompt(prompt);
+                if (success) {
+                    console.log('[Phoenix] Resume prompt injected successfully via CDP!');
+                    vscode.window.showInformationMessage('Phoenix Protocol: Resume prompt injected! The agent will continue momentarily.');
+                } else {
+                    await this._fallbackToClipboard(prompt, 'Injection returned false despite UI being ready.');
+                }
             } else {
-                // Fallback: copy to clipboard with user notification
-                await vscode.env.clipboard.writeText(prompt);
-                vscode.window.showWarningMessage(
-                    'Phoenix Protocol: CDP not connected after reload. Resume prompt copied to clipboard. Please paste it into the conversation.'
-                );
-                console.warn('[Phoenix] CDP not connected. Prompt copied to clipboard as fallback.');
+                await this._fallbackToClipboard(prompt, `Timeout after ${MAX_UI_POLL_RETRIES} attempts. Target never became ready.`);
             }
 
             // Clean up the intent file
@@ -168,6 +179,14 @@ export class PhoenixProtocol {
                 console.error('[Phoenix] Cleanup failed:', cleanupMsg);
             }
         }
+    }
+
+    private async _fallbackToClipboard(prompt: string, reason: string): Promise<void> {
+        await vscode.env.clipboard.writeText(prompt);
+        vscode.window.showWarningMessage(
+            'Phoenix Protocol: CDP Injection failed. Resume prompt copied to clipboard. Please paste it into the conversation manually.'
+        );
+        console.warn(`[Phoenix] Fallback to clipboard. Reason: ${reason}`);
     }
 
     /**
