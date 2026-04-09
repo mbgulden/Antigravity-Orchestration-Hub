@@ -76,16 +76,16 @@ export class StatusBar implements vscode.Disposable {
         const appName = vscode.env.appName || 'the editor';
         
         if (this._multipleWindows) {
-            this._cdpItem.text = `$(warning) Swarm CDP (Conflict)`;
-            this._cdpItem.tooltip = 'You must only run one VS Code window at a time when using CDP-based Swarm automation. Restart Antigravity completely to cleanly release the debug port and get your automation working again.';
+            this._cdpItem.text = `$(warning) Native Backdoor (Conflict)`;
+            this._cdpItem.tooltip = 'You must only run one VS Code window at a time when using Native Backdoor Swarm automation. Restart Antigravity completely to cleanly release port 5005 and get your automation working again.';
             this._cdpItem.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
         } else if (this._isCdpActive) {
-            this._cdpItem.text = `$(check) Swarm CDP`;
-            this._cdpItem.tooltip = 'Chrome DevTools Protocol Active (Port Open)';
+            this._cdpItem.text = `$(check) Native Backdoor`;
+            this._cdpItem.tooltip = 'Native DOM Backdoor Active (Port 5005)';
             this._cdpItem.backgroundColor = undefined;
         } else {
-            this._cdpItem.text = `$(warning) Enable Swarm CDP`;
-            this._cdpItem.tooltip = `Click to relaunch ${appName} with the CDP debugging port 9000 enabled.`;
+            this._cdpItem.text = `$(warning) Enable Native Backdoor`;
+            this._cdpItem.tooltip = `Click to relaunch ${appName} and connect the Native Backdoor (Port 5005).`;
             this._cdpItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
         }
 

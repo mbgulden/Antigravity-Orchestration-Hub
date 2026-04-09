@@ -47,11 +47,11 @@
             },
             {
                 "command": "auto-continue.enableCDP",
-                "title": "Auto-Continue: Enable Swarm CDP (Relaunch Workspace)"
+                "title": "Auto-Continue: Enable Native Backdoor (Relaunch Workspace)"
             },
             {
                 "command": "auto-continue.swarm.createShortcut",
-                "title": "Auto-Continue Swarm: Create Desktop Shortcut (CDP Enabled)"
+                "title": "Auto-Continue Swarm: Create Desktop Shortcut (Backdoor Enabled)"
             },
             {
                 "command": "auto-continue.ram.flush",

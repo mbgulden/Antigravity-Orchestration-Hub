@@ -15,7 +15,7 @@ export class SupervisorDaemonManager {
 
     constructor(context: vscode.ExtensionContext) {
         this._context = context;
-        this._outputChannel = vscode.window.createOutputChannel('Antigravity Daemon');
+        this._outputChannel = vscode.window.createOutputChannel('Supervisor Daemon');
     }
 
     public start() {
@@ -69,7 +69,7 @@ export class SupervisorDaemonManager {
             this._pythonDaemonProc = undefined;
             // Immediate Resuscitation if not expected shutdown
             if (!this._isShuttingDown) {
-                vscode.window.showWarningMessage('Antigravity Daemon crashed. Attempting resuscitation...');
+                vscode.window.showWarningMessage('Swarm Supervisor Daemon crashed. Attempting resuscitation...');
                 setTimeout(() => this.spawnPythonDaemon(), 3000);
             }
         });
@@ -94,7 +94,7 @@ export class SupervisorDaemonManager {
                 
                 if (this._healthCheckFailures >= 3) {
                     this._outputChannel.appendLine(`[HealthCheck] 3 consecutive failures. Restarting daemon...`);
-                    vscode.window.showWarningMessage('Antigravity Daemon unresponsive. Restarting...');
+                    vscode.window.showWarningMessage('Swarm Supervisor Daemon unresponsive. Restarting...');
                     this._healthCheckFailures = 0;
                     if (this._pythonDaemonProc) {
                         try {
