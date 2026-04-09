@@ -39,7 +39,7 @@ if ($InstallLatestVsix) {
 
     if ($latestVsix) {
         Write-Host "       Installing VSIX: $($latestVsix.Name) via CLI..." -ForegroundColor Yellow
-        cmd /c "code --install-extension `"$($latestVsix.FullName)`" --force"
+        cmd /c "antigravity --install-extension `"$($latestVsix.FullName)`" --force"
         Write-Host "       VSIX Installation complete." -ForegroundColor Green
     } else {
         Write-Host "       WARNING: No VSIX file found to install!" -ForegroundColor Red

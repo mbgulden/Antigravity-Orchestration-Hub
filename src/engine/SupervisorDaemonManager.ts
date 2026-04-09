@@ -163,8 +163,38 @@ export class SupervisorDaemonManager {
             });
         });
 
-        this._reactServer.listen(5174, 'localhost', () => {
-            console.log('[SupervisorDaemonManager] Static dashboard server running at http://localhost:5174');
+        this._reactServer.on('error', (e: any) => {
+            if (e.code === 'EADDRINUSE') {
+                console.warn(`[SupervisorDaemonManager] Port 5174 is busy! Retrying...`);
+                setTimeout(() => {
+                    if (!this._isShuttingDown) {
+                        this._reactServer?.close();
+                        this._reactServer?.listen(5174, '127.0.0.1');
+                    }
+                }, 5000);
+            } else {
+                console.error(`[SupervisorDaemonManager] Static server error:`, e);
+            }
+        });
+
+        this._reactServer.on('error', (e: any) => {
+            if (e.code === 'EADDRINUSE') {
+                console.warn(`[SupervisorDaemonManager] Port 5174 is busy! Retrying...`);
+                setTimeout(() => {
+                    if (!this._isShuttingDown) {
+                        if (this._reactServer) {
+                            this._reactServer.close();
+                            this._reactServer.listen(5174, '127.0.0.1');
+                        }
+                    }
+                }, 5000);
+            } else {
+                console.error(`[SupervisorDaemonManager] Static server error:`, e);
+            }
+        });
+
+        this._reactServer.listen(5174, '127.0.0.1', () => {
+            console.log('[SupervisorDaemonManager] Static dashboard server running at http://127.0.0.1:5174');
         });
     }
 
