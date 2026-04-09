@@ -103,7 +103,7 @@ try {
     # vsce takes 3-4 minutes to scan and zip all files, so do NOT set short timeouts.
     # --skip-license prevents the interactive license confirmation prompt from blocking.
     # --no-dependencies is safe because esbuild bundles all node deps into dist/.
-    cmd /c "echo y | npx @vscode/vsce package --no-dependencies --skip-license"
+    cmd /c "npx --yes @vscode/vsce package --no-dependencies --skip-license"
     if ($LASTEXITCODE -ne 0) { throw "vsce package failed with exit code $LASTEXITCODE" }
     if (-not (Test-Path $vsixPath)) { throw "Expected VSIX file not found: $vsixPath" }
 
