@@ -5,9 +5,10 @@ Welcome to the AI-Readable Knowledgebase for building extensions and automating 
 ## Table of Contents
 
 1. [01 Core Architecture](./01-Core-Architecture.md) - Understanding Antigravity's relationship to VS Code.
-2. [02 CDP Integration](./02-CDP-Integration.md) - How to connect and send commands via Chrome DevTools Protocol.
+2. [02 CDP Integration](./02-CDP-Integration.md) - Legacy strategy: connecting and sending commands via Chrome DevTools Protocol.
 3. [03 DOM Selectors and Webviews](./03-DOM-Selectors-and-Webviews.md) - Resilient techniques for interacting with the Antigravity UI.
 4. [04 Advanced Features](./04-Advanced-Features.md) - Best practices for building robust agent automation (Circuit Breakers, Visual Debuggers, Analytics).
+5. [05 Native Backdoor Strategy](./05-Native-Backdoor-Strategy.md) - **(NEW)** Modern default strategy: Direct WebSockets and Native AST Supersmooth patching into `Antigravity.exe`.
 
 ## Purpose
 

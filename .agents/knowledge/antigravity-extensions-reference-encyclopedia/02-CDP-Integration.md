@@ -1,6 +1,9 @@
 # Chrome DevTools Protocol (CDP) Integration
 
-This document outlines the core strategy for interacting with the Google Antigravity UI using the Chrome DevTools Protocol.
+> [!WARNING]
+> **LEGACY STRATEGY:** While CDP is still technically supported, it has been largely superseded by the **Native Backdoor Strategy (Port 5005)**. Polling CDP ports introduces up to a 5-minute lag for initialization in Antigravity.exe and creates significant connection overhead. Please refer to [05-Native-Backdoor-Strategy.md](./05-Native-Backdoor-Strategy.md) for the modern standard of interacting with Antigravity.
+
+This document outlines the legacy fallback strategy for interacting with the Google Antigravity UI using the Chrome DevTools Protocol.
 
 ## The Problem with Standard Webviews
 
