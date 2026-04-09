@@ -14,6 +14,8 @@ interface ResumeIntent {
     timestamp: string;
     /** The prompt to inject into the active conversation after reload */
     prompt: string;
+    /** Optional conversation name to resume */
+    targetConversation?: string;
 }
 
 /** Maximum age (ms) for a resume intent to be considered fresh */
@@ -153,6 +155,39 @@ export class PhoenixProtocol {
             const prompt = intent.prompt || `Continue. I just updated the extension to version ${intent.version}. Please pick up exactly where we left off.`;
 
             if (uiReady) {
+                // If a target conversation was specified, use Native Backdoor DOM execution to switch to it first.
+                if (intent.targetConversation) {
+                    console.log(`[Phoenix] Target conversation specified: ${intent.targetConversation}. Automating QuickPick navigation...`);
+                    const domPayload = `
+                        (function() {
+                            try {
+                                const histBtn = document.querySelector('[title="Past Conversations"]') || document.querySelector('[aria-label="Past Conversations"]');
+                                if (histBtn) {
+                                    histBtn.click();
+                                    setTimeout(() => {
+                                        const input = document.querySelector('.quick-input-filter .monaco-inputbox input');
+                                        if (input) {
+                                            input.value = "${intent.targetConversation}";
+                                            input.dispatchEvent(new Event('input', { bubbles: true }));
+                                            setTimeout(() => {
+                                                const firstItem = document.querySelector('.quick-input-list .monaco-list-row');
+                                                if (firstItem) {
+                                                    firstItem.click();
+                                                }
+                                            }, 500);
+                                        }
+                                    }, 500);
+                                }
+                            } catch (e) {
+                                console.error('[Phoenix DOM Target] Error:', e);
+                            }
+                        })();
+                    `;
+                    await this._cdpHandler.executeGlobalScript(domPayload);
+                    // Wait an additional 2 seconds for the conversation to fully hydrate and mount
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                }
+
                 const success = await this._cdpHandler.injectPrompt(prompt);
                 if (success) {
                     console.log('[Phoenix] Resume prompt injected successfully via CDP!');

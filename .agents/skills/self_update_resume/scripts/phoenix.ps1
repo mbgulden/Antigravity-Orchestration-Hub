@@ -12,7 +12,8 @@
     Optional custom resume prompt to inject after reload. If omitted, uses a default message.
 #>
 param(
-    [string]$CustomPrompt = ""
+    [string]$CustomPrompt = "",
+    [string]$TargetConversation = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,6 +44,7 @@ $intent = @{
     version = $currentVersion
     timestamp = (Get-Date).ToUniversalTime().ToString("o")
     prompt = $resumePrompt
+    targetConversation = $TargetConversation
 } | ConvertTo-Json -Depth 3
 
 $intentPath = Join-Path $antigravityDir "resume_intent.json"
