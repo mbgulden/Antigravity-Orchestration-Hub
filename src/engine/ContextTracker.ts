@@ -55,6 +55,7 @@ export class ContextTracker {
     private _heartbeatTimer: NodeJS.Timeout | null = null;
     private _workspaceName: string = "Unknown Workspace";
     private _workspacePath: string = "";
+    private _sessionPathCache: string | null = null;
 
     // Stability Tracking
     private _lastTokenIncreaseTime: number = Date.now();
@@ -117,14 +118,14 @@ export class ContextTracker {
     private async _writeHeartbeat() {
         if (!this._stateManager.isActive || !this._workspacePath) return;
 
-        try {
+        if (!this._sessionPathCache) {
             const homeDir = process.env.USERPROFILE || process.env.HOME || '';
             const sessionsDir = path.join(homeDir, '.gemini', 'antigravity', 'active_sessions');
 
             await fs.promises.mkdir(sessionsDir, { recursive: true });
 
             const hash = crypto.createHash('md5').update(this._workspacePath).digest('hex');
-            const sessionPath = path.join(sessionsDir, `${hash}.json`);
+            this._sessionPathCache = path.join(sessionsDir, `${hash}.json`);
 
             const heartbeat: AgentHeartbeat = {
                 workspaceName: this._workspaceName,
@@ -137,6 +138,16 @@ export class ContextTracker {
         } catch (e) {
             console.error('[ContextTracker] Error writing session heartbeat:', e);
         }
+
+        const heartbeat: AgentHeartbeat = {
+            workspaceName: this._workspaceName,
+            workspacePath: this._workspacePath,
+            healthPct: Math.round(this.getHealthPercentage() * 100),
+            timestamp: Date.now()
+        };
+
+        fs.promises.writeFile(this._sessionPathCache, JSON.stringify(heartbeat, null, 2), 'utf8')
+            .catch(e => console.error('[ContextTracker] Error writing session heartbeat:', e));
     }
 
     private _startHeartbeat() {
