@@ -1,7 +1,9 @@
 import sqlite3, requests
 import json
 
-c=sqlite3.connect('C:/Users/mbgul/Dropbox/Workshop/Antigravity Orchestration Hub/.agents/state.db').cursor()
+import os
+DB_PATH = os.path.join(os.path.dirname(__file__), '.agents', 'state.db')
+c=sqlite3.connect(DB_PATH).cursor()
 c.execute("SELECT value FROM cached_config WHERE key='autoContinue.geminiApiKey'")
 row=c.fetchone()
 api_key=row[0] if row else ''
