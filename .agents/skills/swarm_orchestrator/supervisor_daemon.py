@@ -306,9 +306,16 @@ def post_dashboard_metrics():
     return jsonify({"status": "updated"})
 
 
-@app.route("/api/telemetry", methods=["GET"])
-def get_telemetry():
-    """Return the 50 most recent telemetry events."""
+@app.route("/api/telemetry", methods=["GET", "POST"])
+def api_telemetry():
+    """Return recent telemetry events or log a new one."""
+    if request.method == "POST":
+        data = request.json or {}
+        msg = data.get("msg", "Unknown event")
+        level = data.get("level", "info")
+        log_telemetry(msg, level)
+        return jsonify({"status": "logged"}), 200
+        
     return jsonify(
         query_db("SELECT * FROM telemetry ORDER BY id DESC LIMIT 50")
     )
