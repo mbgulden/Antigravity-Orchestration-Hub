@@ -6,18 +6,33 @@ export interface CDPTrafficEvent {
     message: string;
 }
 
+/** Callback signature fired when renderer connection state changes. */
+export type ConnectionChangeCallback = (connected: boolean) => void;
+
 /**
  * BackdoorHandler (named CDPHandler for backward compatibility)
  * Manages local WebSocket Server to transmit raw JavaScript payloads
  * directly into the Antigravity IDE renderer, bypassing all external CDP port scanners.
+ *
+ * Fires `onConnectionChange` immediately when renderer clients connect or disconnect
+ * so the StatusBar can react in real-time instead of polling.
  */
 export class CDPHandler {
     private _wss: WebSocket.Server | null = null;
     private _connections = new Set<WebSocket>();
     private _isEnabled = false;
     private _consecutiveFailures = 0;
+    private _onConnectionChange: ConnectionChangeCallback | null = null;
 
     constructor() {}
+
+    /**
+     * Register a callback that fires whenever the first client connects
+     * or the last client disconnects. Used by StatusBar to flip the badge.
+     */
+    public onConnectionChange(cb: ConnectionChangeCallback): void {
+        this._onConnectionChange = cb;
+    }
 
     public isConnected(): boolean {
         return this._connections.size > 0;
@@ -61,6 +76,15 @@ export class CDPHandler {
         this._connections.clear();
     }
 
+    /** Notify listener of connection state change (debounced to next tick). */
+    private _fireConnectionChange(): void {
+        if (this._onConnectionChange) {
+            const connected = this.isConnected();
+            // Fire on next tick so the Set mutation has settled
+            setTimeout(() => this._onConnectionChange?.(connected), 0);
+        }
+    }
+
     private _startServer() {
         if (this._wss) return;
         
@@ -71,6 +95,7 @@ export class CDPHandler {
                 console.log('[Native Backdoor] IDE Renderer connected successfully.');
                 this._connections.add(ws);
                 this._consecutiveFailures = 0;
+                this._fireConnectionChange();
                 
                 ws.on('message', (message: WebSocket.Data) => {
                     const msgStr = message.toString();
@@ -86,6 +111,7 @@ export class CDPHandler {
                     if (this._connections.size === 0) {
                         this._consecutiveFailures++;
                     }
+                    this._fireConnectionChange();
                 });
                 
                 ws.on('error', (err) => {

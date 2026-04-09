@@ -52,6 +52,14 @@ export function activate(context: vscode.ExtensionContext) {
     const syncEngine = new SyncEngine(context);
     const cdpHandler = new CDPHandler();
     cdpHandler.start(context); // Start Native Backdoor unambiguously on boot
+
+    // Event-driven StatusBar badge: flips to green the instant the renderer connects
+    cdpHandler.onConnectionChange((connected: boolean) => {
+        if (statusBar) {
+            statusBar.setCdpStatus(connected, false);
+        }
+    });
+
     const budgetManager = BudgetManager.getInstance(stateManager);
 
     // Phoenix Protocol: Self-Update & Resume
@@ -78,9 +86,6 @@ export function activate(context: vscode.ExtensionContext) {
     boltOnRegistry.register(unitTestingBoltOn);
 
     const swarmOrchestrator = new SwarmOrchestrator(handoffProtocol, contractManager, lockManager, boltOnRegistry, budgetManager, zeroTrustValidator);
-
-    // Provide initial UI state for CDP
-    cdpHandler.checkCDPStatus().then(status => statusBar.setCdpStatus(status.active, status.multipleWindows));
 
     // Recovery Protocol for Stuck Agents
     const handleRecovery = async () => {
@@ -384,11 +389,11 @@ export function activate(context: vscode.ExtensionContext) {
             context.subscriptions.push({ dispose: () => clearInterval(syncInterval) });
             
             
-            // Automatically check CDP connection state lazily for the UI but ignore multi-window limitations
+            // Safety-net poll for CDP status (the event-driven callback handles 99% of cases)
             setInterval(async () => {
                 const status = await cdpHandler.checkCDPStatus();
-                statusBar.setCdpStatus(status.active, false); // Multi-window is no longer a violation
-            }, 5 * 60 * 1000); // 5 minutes
+                statusBar.setCdpStatus(status.active, false);
+            }, 15_000); // 15 seconds
 
             // Phoenix Protocol: Check for resume intent after a self-update reload
             phoenixProtocol.checkAndResume().catch(e => {

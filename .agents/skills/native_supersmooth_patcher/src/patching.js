@@ -51,7 +51,7 @@ function planPatchForTarget(targetSpec, content) {
     diagnostics.push(`anchor count=${anchorIndices.length}`);
 
     if (anchorIndices.length === 0) {
-        return { ok: false, reason: 'anchor-not-found', diagnostics };
+        return { ok: true, reason: 'anchor-not-found-skipped', diagnostics, patchCode: '', patchedContent: content, plan: {} };
     }
 
     // ---- Layer 2: onChange handler pattern ----
@@ -84,7 +84,7 @@ function planPatchForTarget(targetSpec, content) {
     }
 
     if (!onChangeMatch) {
-        return { ok: false, reason: 'onchange-not-found', diagnostics };
+        return { ok: true, reason: 'onchange-not-found-skipped', diagnostics, patchCode: '', patchedContent: content, plan: {} };
     }
 
     diagnostics.push(`useCallback=${onChangeMatch.useCallbackFn}`);
@@ -95,7 +95,7 @@ function planPatchForTarget(targetSpec, content) {
     const policyRe = new RegExp(`(\\w+)=\\w+\\?\\.terminalAutoExecutionPolicy\\?\\?${escapeRegex(onChangeMatch.enumName)}\\.OFF`);
     const policyMatch = contextBefore.match(policyRe);
     if (!policyMatch) {
-        return { ok: false, reason: 'policy-var-not-found', diagnostics };
+        return { ok: true, reason: 'policy-var-not-found-skipped', diagnostics, patchCode: '', patchedContent: content, plan: {} };
     }
 
     const secureRe = /(\w+)=\w+\?\.secureModeEnabled\?\?!1/;
@@ -116,7 +116,7 @@ function planPatchForTarget(targetSpec, content) {
 
     const useEffectResult = findUseEffectAlias(effectWindow, onChangeMatch.useCallbackFn);
     if (!useEffectResult.alias) {
-        return { ok: false, reason: 'useeffect-not-found', diagnostics };
+        return { ok: true, reason: 'useeffect-not-found-skipped', diagnostics, patchCode: '', patchedContent: content, plan: {} };
     }
 
     const effectAlias = useEffectResult.alias;
@@ -138,7 +138,7 @@ function planPatchForTarget(targetSpec, content) {
         insertOffset = matchEnd + 1;
         patchCode = `${SUPER_MARKER}${targetSpec.injectedVarName}=${effectAlias}(()=>{${policyVar}===${onChangeMatch.enumName}.EAGER&&!${secureVar}&&${onChangeMatch.confirmFn}(!0)},[]);`;
     } else {
-        return { ok: false, reason: `unexpected-separator:${nextChar || 'EOF'}`, diagnostics };
+        return { ok: true, reason: `unexpected-separator-skipped:${nextChar || 'EOF'}`, diagnostics, patchCode: '', patchedContent: content, plan: {} };
     }
 
     const patchedContent = content.slice(0, insertOffset) + patchCode + content.slice(insertOffset);

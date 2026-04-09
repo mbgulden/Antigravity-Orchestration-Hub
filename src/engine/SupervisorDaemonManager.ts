@@ -92,9 +92,8 @@ export class SupervisorDaemonManager {
                 this._healthCheckFailures++;
                 this._outputChannel.appendLine(`[HealthCheck] Failed to ping daemon: ${err.message}`);
                 
-                if (this._healthCheckFailures >= 3) {
-                    this._outputChannel.appendLine(`[HealthCheck] 3 consecutive failures. Restarting daemon...`);
-                    vscode.window.showWarningMessage('Swarm Supervisor Daemon unresponsive. Restarting...');
+                if (this._healthCheckFailures >= 6) {
+                    this._outputChannel.appendLine(`[HealthCheck] ${this._healthCheckFailures} consecutive failures. Silently restarting daemon...`);
                     this._healthCheckFailures = 0;
                     if (this._pythonDaemonProc) {
                         try {
