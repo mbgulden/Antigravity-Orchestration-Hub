@@ -80,7 +80,9 @@ if (-not $SkipVersionBump) {
 Write-Host "[4/8] Building dashboard..." -ForegroundColor Yellow
 Push-Location $Root
 try {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
     npm run dashboard:build 2>&1 | Out-Null
+    $ErrorActionPreference = $prev
     Write-Host "       Dashboard built." -ForegroundColor Green
 } finally { Pop-Location }
 
@@ -88,7 +90,9 @@ try {
 Write-Host "[5/8] Running production esbuild..." -ForegroundColor Yellow
 Push-Location $Root
 try {
-    node esbuild.config.mjs --production
+    $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    node esbuild.config.mjs --production 2>&1 | Out-Null
+    $ErrorActionPreference = $prev
     if ($LASTEXITCODE -ne 0) { throw "esbuild failed with exit code $LASTEXITCODE" }
     Write-Host "       esbuild completed." -ForegroundColor Green
 } finally { Pop-Location }
@@ -142,11 +146,14 @@ if (-not $SkipGit) {
     } finally { Pop-Location }
 }
 
-# --- Step 8: Create trigger file to signal reload ---
+# --- Step 8: Create trigger file & Force CDP Reload ---
 Write-Host "[8/8] Triggering reload..." -ForegroundColor Yellow
 $triggerPath = Join-Path $antigravityDir "phoenix_trigger"
 Set-Content -Path $triggerPath -Value "reload" -Encoding UTF8
-Write-Host "       Trigger file created. Extension will reload momentarily..." -ForegroundColor Magenta
+Write-Host "       Trigger file created. Forcing CDP reload..." -ForegroundColor Magenta
+
+# Use raw CDP injection to guarantee reload regardless of watcher state
+node .antigravity/reload.js 2>&1 | Out-Null
 
 Write-Host "`n========================================" -ForegroundColor Magenta
 Write-Host "  Phoenix dispatched! Awaiting reload..." -ForegroundColor Green

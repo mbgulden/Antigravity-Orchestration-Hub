@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { AgentContract, ContractManager } from './ContractManager';
 import { BudgetManager } from './BudgetManager';
+import { ModelRouter } from './ModelRouter';
 
 export class LocalExecutor {
     constructor(
@@ -47,15 +48,24 @@ export class LocalExecutor {
     }
 
     private async _autoSummarizeAndReset(history: any[], contract: AgentContract): Promise<void> {
-        // Here we would typically hit a lightweight local LLM or fast Gemini model to summarize the history
-        // e.g. "Summarize your exact progress and findings so far..."
         console.log(`[Local AI] Performing Auto-Summary for thread ${contract.threadId}`);
 
-        // Stubbed auto-summary logic
-        history.length = 0;
-        history.push({ role: "user", parts: [{ text: "Resuming task with summarized context: You have checked the schema and partially implemented the endpoint. Continue." }] });
-        
-        // Reset the budget manager's context fill level to just the summary size (~500 tokens)
-        this._budgetManager.resetLocalContext(contract.threadId, 500);
+        const systemInstruction = "You are a context condenser. Review the provided internal logs of what an agent has done so far, and output a strict, compressed, highly-dense bulleted summary of current state to prevent maximum token context exceedance. Discard fluff. Keep exact facts.";
+        const userPrompt = `Summarize the following history:\n${JSON.stringify(history)}`;
+
+        try {
+            const summary = await ModelRouter.chat(systemInstruction, userPrompt);
+            
+            history.length = 0;
+            history.push({ role: "system", parts: [{ text: "Resuming task with summarized context:\n" + summary }] });
+            
+            this._budgetManager.resetLocalContext(contract.threadId, 500); // Reset to ~500 tokens
+            console.log(`[Local AI] Auto-summary complete. Window reset.`);
+        } catch (e: any) {
+            console.error(`[Local AI] Auto-summary failed: ${e.message}`);
+            // Fallback to primitive truncate if local LLM fails
+            history.splice(0, Math.floor(history.length / 2));
+            this._budgetManager.resetLocalContext(contract.threadId, 4000);
+        }
     }
 }

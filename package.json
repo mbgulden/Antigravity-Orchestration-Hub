@@ -118,6 +118,16 @@
                     "type": "string",
                     "default": "",
                     "description": "Optional: Your personal Gemini API key to power Swarm Megaprompt Decomposition via Gemini 3 (auto-selects best available model)."
+                },
+                "autoContinue.localModelEndpoint": {
+                    "type": "string",
+                    "default": "http://localhost:11434/v1/chat/completions",
+                    "description": "Optional: OpenAPI-compatible inference endpoint for Sovereign Local operations (e.g., Ollama or vLLM)."
+                },
+                "autoContinue.localModelName": {
+                    "type": "string",
+                    "default": "qwen2.5-coder:32b",
+                    "description": "Optional: Model name to use when invoking the localModelEndpoint."
                 }
             }
         }
