@@ -1,0 +1,3 @@
+## 2024-04-09 - Synchronous Disk I/O Blocking Extension Host
+**Learning:** `SwarmLockManager` was performing synchronous `fs.readFileSync` to check lock status on every `vscode.workspace.onWillSaveTextDocument` event. This is a critical anti-pattern in VS Code extensions, as synchronous disk I/O on high-frequency events blocks the Extension Host event loop, causing typing latency and editor jank.
+**Action:** Implement memory caching for shared state files and rely on `vscode.FileSystemWatcher` to invalidate the cache asynchronously to maintain high performance without sacrificing synchronization.
