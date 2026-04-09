@@ -25,6 +25,7 @@ import { BudgetManager } from './engine/BudgetManager';
 import { UnitTestingBoltOn } from './boltons/impl/UnitTestingBoltOn';
 import { ExternalBoltOnAdapter } from './boltons/ExternalBoltOnAdapter';
 import { SupervisorDaemonManager } from './engine/SupervisorDaemonManager';
+import { PhoenixProtocol } from './engine/PhoenixProtocol';
 
 import { checkGlobalTOS } from './utils/tos';
 import { registerToggleCommand } from './commands/ToggleCommand';
@@ -51,6 +52,10 @@ export function activate(context: vscode.ExtensionContext) {
     const syncEngine = new SyncEngine(context);
     const cdpHandler = new CDPHandler();
     const budgetManager = BudgetManager.getInstance(stateManager);
+
+    // Phoenix Protocol: Self-Update & Resume
+    const phoenixProtocol = new PhoenixProtocol(context, cdpHandler);
+    phoenixProtocol.startTriggerWatch();
 
     // Initialize UI Features
     const statusBar = new StatusBar(context, stateManager);
@@ -383,6 +388,11 @@ export function activate(context: vscode.ExtensionContext) {
                 const status = await cdpHandler.checkCDPStatus();
                 statusBar.setCdpStatus(status.active, false); // Multi-window is no longer a violation
             }, 5 * 60 * 1000); // 5 minutes
+
+            // Phoenix Protocol: Check for resume intent after a self-update reload
+            phoenixProtocol.checkAndResume().catch(e => {
+                console.error('[Phoenix] Resume check failed:', e);
+            });
         }
     });
 
