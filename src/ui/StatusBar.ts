@@ -84,9 +84,9 @@ export class StatusBar implements vscode.Disposable {
             this._cdpItem.tooltip = 'Native DOM Backdoor Active (Port 5005)';
             this._cdpItem.backgroundColor = undefined;
         } else {
-            this._cdpItem.text = `$(warning) Enable Native Backdoor`;
-            this._cdpItem.tooltip = `Click to relaunch ${appName} and connect the Native Backdoor (Port 5005).`;
-            this._cdpItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+            this._cdpItem.text = `$(plug) Native Backdoor`;
+            this._cdpItem.tooltip = 'Native Backdoor server running (Port 5005). Renderer not connected — run native patcher to enable DOM bridge.';
+            this._cdpItem.backgroundColor = undefined;
         }
 
         if (this._stateManager.isActive) {

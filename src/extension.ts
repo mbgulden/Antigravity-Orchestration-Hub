@@ -265,7 +265,9 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.env.openExternal(vscode.Uri.parse(`http://localhost:5174`));
     });
 
-    // Native Supersmooth Patcher
+    // Native Supersmooth Patcher — manual command only, NOT auto-invoked on boot
+    // to prevent infinite patch-restart loops when Antigravity's integrity checker
+    // reverts DOM patches on cold start.
     const verifyNativePatchesCommand = vscode.commands.registerCommand('auto-continue.verifyNativePatches', () => {
         const workspaceFolders = vscode.workspace.workspaceFolders;
         if (!workspaceFolders || workspaceFolders.length === 0) return;
@@ -328,8 +330,9 @@ export function activate(context: vscode.ExtensionContext) {
             watchdog.start();
             systemOptimizer.start();
 
-            // Silently verify native OS patches on active load
-            vscode.commands.executeCommand('auto-continue.verifyNativePatches');
+            // Native patches are applied manually via command palette or agent scripts.
+            // DO NOT auto-invoke here — Antigravity's integrity checker reverts patches
+            // on cold start, causing an infinite patch-restart notification loop.
         }
 
         // --- Push Secure Config to Supervisor DB on load & changes ---
