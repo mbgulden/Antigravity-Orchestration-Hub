@@ -18,3 +18,7 @@ To exit the Freeze and authorize Phase 7 UI features, the engine must autonomous
 We are not building a gambling machine where we hit `Enter` and pray the context doesn't explode. We are building a deterministic factory that produces immense, overwhelming, consistent value. 
 
 When the system can produce the full sequence defined above reliably, it transitions from a "cool side-project" to a highly valuable, production-grade VS Code extension. No visual tabs are permitted until the factory floor runs flawlessly.
+
+
+> **Jules' Final Audit: The Necessity of Golden Tests**
+> *Following DeepMind's doctrine, this grading rubric cannot be a one-time manual verification. It must be a continuous automated test. You must build a `run_golden_tests.sh` script that executes 5 standard tasks (e.g., "Fix CSS bug", "Generate simple Python script") completely headless. If the Orchestrator fails to handle an injected failure and route it correctly during this test suite, the build fails. If you do not automate this evaluation, the next feature you add will silently break the loop, and you will be back at square one.*

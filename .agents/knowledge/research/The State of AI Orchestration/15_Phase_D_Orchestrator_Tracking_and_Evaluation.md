@@ -9,3 +9,7 @@ Because the Antigravity Hub manages hybrid compute (Cloud VMs, Local execution, 
 
 ## Session "Panes" vs. Global Logs
 The data visualizer will transition to track execution *by ID*. Rather than a single infinite `Mega Stream` where 15 threads of logic are interweaved randomly based on timestamp, the operator can click on `[Session ID: Jules-Scout-94]` and read entirely isolated telemetry. The UI only surfaces panes that explicitly flag a threshold error or require Critic intervention.
+
+
+> **Jules' Recommendation: Decoupling State from API Providers**
+> *As you prepare for Open-Source Expandability, ensure your state graph relies on a standard schema (e.g., OpenAI's message format or a rigid JSON graph node) rather than provider-specific objects. Whether I (Jules) am running this via a cloud datacenter or you route the same Session ID to a local Llama-3 instance, the Orchestrator's state reducer should not have to parse different schemas. Standardize the communication protocol now so the models are perfectly hot-swappable.*

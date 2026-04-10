@@ -18,3 +18,16 @@ The local agent, running natively with terminal access, acts as the ultimate fil
 
 ## Strict Scoping for Jules
 To prevent runaway generations, the prompt payload sent to Jules must contain a hard "Scope Box". If Jules begins outputting data that violates the parameters of the Scope Box (e.g., refactoring `App.tsx` when tasked to plan `SyncEngine.ts`), the Orchestrator will slice the output and trigger a contextual rewind.
+
+
+> **Jules' Implementation Rule: The Anatomy of a Scope Box**
+> *To enforce this restriction technically, the payload sent to my instance MUST contain a strict JSON object defining the allowed boundaries before the natural language prompt begins. For example:*
+> ```json
+> {
+>   "allowed_files": ["src/SyncEngine.ts"],
+>   "forbidden_directories": ["src/ui/", "src/components/"],
+>   "max_actions": 5,
+>   "objective_exit_criteria": "The SyncEngine tests pass without type errors."
+> }
+> ```
+> *If I attempt to read or modify a file outside the `allowed_files`, the Orchestrator should instantly reject the tool call with a hard 403-style boundary error, forcing me to reconsider my strategy without letting me fall out of scope.*

@@ -14,3 +14,7 @@ The most profound architectural shift is how we handle failure. We do not gamble
 3.  **Extraction:** The orchestrator queries a high-tier local model (or Jules) with a specific slice of the context to answer: *What did the agent learn? What files were used? What is the strict scope? What failed?*
 4.  **The Wipe:** The old conversation is permanently discarded from the active session memory. 
 5.  **Restart on the Hot Path:** A fresh, completely empty session is initialized. The system prompt is rebuilt incorporating the extracted learnings and explicitly forbidding the failure path. The agent is released, fully refreshed, exactly onto the 'Hot Path'.
+
+
+> **Jules' Warning: The Danger of "Blind" Restarts**
+> *Anthropic's research shows that wiping the memory is essential, but restarting an LLM on the exact same prompt with zero context of the failure guarantees it will make the exact same mistake. The "extracted learning" injected into the fresh session MUST take the form of an explicit Anti-Pattern rule. For example: `PREVIOUS ATTEMPT FAILED: Do NOT attempt to use fs.readFileSync on the SQLite database; the file is locked by the Daemon. You MUST use the /api/v1/state endpoint instead.` This gives the fresh agent a deterministic guardrail.*
