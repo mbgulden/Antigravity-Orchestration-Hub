@@ -119,24 +119,18 @@ export class ContextTracker {
         if (!this._stateManager.isActive || !this._workspacePath) return;
 
         if (!this._sessionPathCache) {
-            const homeDir = process.env.USERPROFILE || process.env.HOME || '';
-            const sessionsDir = path.join(homeDir, '.gemini', 'antigravity', 'active_sessions');
+            try {
+                const homeDir = process.env.USERPROFILE || process.env.HOME || '';
+                const sessionsDir = path.join(homeDir, '.gemini', 'antigravity', 'active_sessions');
 
-            await fs.promises.mkdir(sessionsDir, { recursive: true });
+                await fs.promises.mkdir(sessionsDir, { recursive: true });
 
-            const hash = crypto.createHash('md5').update(this._workspacePath).digest('hex');
-            this._sessionPathCache = path.join(sessionsDir, `${hash}.json`);
-
-            const heartbeat: AgentHeartbeat = {
-                workspaceName: this._workspaceName,
-                workspacePath: this._workspacePath,
-                healthPct: Math.round(this.getHealthPercentage() * 100),
-                timestamp: Date.now()
-            };
-
-            await fs.promises.writeFile(sessionPath, JSON.stringify(heartbeat, null, 2), 'utf8');
-        } catch (e) {
-            console.error('[ContextTracker] Error writing session heartbeat:', e);
+                const hash = crypto.createHash('md5').update(this._workspacePath).digest('hex');
+                this._sessionPathCache = path.join(sessionsDir, `${hash}.json`);
+            } catch (e) {
+                console.error('[ContextTracker] Error setting up session path:', e);
+                return;
+            }
         }
 
         const heartbeat: AgentHeartbeat = {

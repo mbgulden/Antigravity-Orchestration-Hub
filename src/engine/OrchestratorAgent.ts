@@ -50,7 +50,7 @@ export class OrchestratorAgent {
         const activeContracts = this._contractManager.getAllContracts().filter(c => c.status === 'active');
         
         if (activeContracts.length > 0 && this._consecutiveStalls >= 2) {
-            console.warn(`[OrchestratorAgent] Detected Swarm Stagnation. Agent '${activeContracts[0].role}' stalled for >120s. Initiating Rescue Nudge...`);
+            console.warn(`[OrchestratorAgent] Detected Swarm Stagnation. Agent '${activeContracts[0].role}' stalled for >120s. Initiating Wipe and Restart...`);
             
             // Tier 1 Check: Have they marked task.md as completely done, but simply forgot to yield?
             const workspaceFolders = vscode.workspace.workspaceFolders;
@@ -69,11 +69,9 @@ export class OrchestratorAgent {
                 }
             }
 
-            // Standard Drifting / Looping Nudge
-            console.log(`[OrchestratorAgent] Pushing systemic nudge via Native Backdoor.`);
-            const rescuePrompt = `[System Override] Antigravity Orchestrator detected stagnation (inactive > 120s). Do not apologize. Briefly restate your current micro-objective and immediately take the next actionable step. If you are stuck, ask for help from humans or Jules.`;
-            await this._cdpHandler.injectPrompt(rescuePrompt);
-            this._consecutiveStalls = 0; // Give it 2 more minutes to recover
+            // Execute Phase C Context Wipe
+            await this.triggerWipeAndRestart(activeContracts[0].role);
+            this._consecutiveStalls = 0; // Reset after wipe
         }
 
         // Tier 2 Check: Jules Suggested Task Crawling (12-hour intervals)
@@ -133,5 +131,28 @@ ${targetInstruction}
         // For visibility during this phase, we inject it directly into the local active worker 
         // OR spawn it headless if configured for cloud.
         await this._cdpHandler.injectPrompt(`[JULES WORKFLOW 4: SEC-OPS AUDIT]\n${securityPrompt}`);
+    }
+
+    /**
+     * Executes the Golden Path Course Correction (Phase C).
+     * Resets the session context and places the agent directly onto the solution path.
+     */
+    public async triggerWipeAndRestart(agentRole: string): Promise<void> {
+        console.warn(`[OrchestratorAgent] Course correcting '${agentRole}'. Initiating Phase C: Golden Path Reset...`);
+        
+        // 1. Open a fresh conversation in the Antigravity IDE
+        await this._cdpHandler.createNewConversation();
+        
+        // Let the DOM swap panels (1500ms safety buffer)
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        
+        // 2. Reset the telemetry token tracking to zero
+        this._contextTracker.resetContext();
+        
+        // 3. Inject the Golden Path Directive
+        const goldenPathPrompt = `[SYSTEM: COURSE CORRECTION — GOLDEN PATH ACTIVE]\n\nThe Antigravity Orchestrator has course-corrected the '${agentRole}' session. The previous approach was not the optimal path.\n\n[GOLDEN PATH DIRECTIVE]: You are starting fresh with a clean context. Read your 'task.md' to understand the current objective. Focus exclusively on the most direct, proven path to completion. You have full context clarity — use it wisely.`;
+        
+        await this._cdpHandler.injectPrompt(goldenPathPrompt);
+        console.log(`[OrchestratorAgent] Phase C complete. '${agentRole}' placed onto the Golden Path.`);
     }
 }
