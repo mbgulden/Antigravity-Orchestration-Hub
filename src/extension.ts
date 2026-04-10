@@ -7,7 +7,6 @@ import { Watchdog } from './engine/Watchdog';
 import { ContextTracker } from './engine/ContextTracker';
 import { HandoffProtocol } from './engine/HandoffProtocol';
 import { DashboardWebview } from './ui/DashboardWebview';
-import { SyncEngine } from './engine/SyncEngine';
 import { SystemOptimizer } from './engine/SystemOptimizer';
 import { SwarmLockManager } from './engine/SwarmLockManager';
 import { ContractManager } from './engine/ContractManager';
@@ -33,7 +32,6 @@ import { checkGlobalTOS } from './utils/tos';
 import { registerToggleCommand } from './commands/ToggleCommand';
 import { registerSettingsCommand } from './commands/SettingsCommand';
 import { registerDashboardCommand } from './commands/DashboardCommand';
-import { registerForceSyncCommand } from './commands/ForceSyncCommand';
 import { registerSpawnSwarmCommand } from './commands/SpawnSwarmCommand';
 import { registerEnableCDPCommand } from './commands/EnableCDPCommand';
 import { registerCreateShortcutCommand } from './commands/CreateShortcutCommand';
@@ -53,7 +51,6 @@ export function activate(context: vscode.ExtensionContext) {
     const stateManager = new StateManager(context);
     const banList = new BanList();
     const contextTracker = new ContextTracker(stateManager);
-    const syncEngine = new SyncEngine(context);
     const cdpHandler = new CDPHandler();
     cdpHandler.start(context); // Start Native Backdoor unambiguously on boot
 
@@ -266,7 +263,6 @@ export function activate(context: vscode.ExtensionContext) {
     const toggleCommand = registerToggleCommand(context, stateManager, statusBar, pollingEngine, watchdog);
     const settingsCommand = registerSettingsCommand();
     const dashboardCommand = registerDashboardCommand(stateManager, contextTracker);
-    const forceSyncCommand = registerForceSyncCommand(context, syncEngine);
     const spawnSwarmCommand = registerSpawnSwarmCommand(context, swarmOrchestrator, stateManager, boltOnRegistry, budgetManager);
     const enableCDPCommand = registerEnableCDPCommand(context, cdpHandler);
     const createShortcutCommand = registerCreateShortcutCommand();
@@ -315,7 +311,6 @@ export function activate(context: vscode.ExtensionContext) {
         toggleCommand,
         settingsCommand,
         dashboardCommand,
-        forceSyncCommand,
         spawnSwarmCommand,
         enableCDPCommand,
         createShortcutCommand,
@@ -410,21 +405,7 @@ export function activate(context: vscode.ExtensionContext) {
         );
         // -------------------------------------------------------------
 
-        // Set up a background timer for Continuous Sync (every 5 minutes)
         if (tosAgreed) {
-            // Run an initial sync immediately upon load
-            syncEngine.runContinuousSync();
-
-            const SYNC_INTERVAL_MS = 5 * 60 * 1000;
-            const syncInterval = setInterval(() => {
-                if (stateManager.isActive) {
-                    syncEngine.runContinuousSync();
-                }
-            }, SYNC_INTERVAL_MS);
-
-            context.subscriptions.push({ dispose: () => clearInterval(syncInterval) });
-            
-            
             // Safety-net poll for CDP status (the event-driven callback handles 99% of cases)
             setInterval(async () => {
                 const status = await cdpHandler.checkCDPStatus();

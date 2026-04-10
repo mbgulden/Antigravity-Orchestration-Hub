@@ -37,10 +37,7 @@
                 "command": "auto-continue.dashboard",
                 "title": "Auto-Continue: View Lineage Dashboard"
             },
-            {
-                "command": "auto-continue.forceSync",
-                "title": "Auto-Continue: Force Local/Workspace Brain Sync"
-            },
+
             {
                 "command": "auto-continue.swarm.spawnDelegates",
                 "title": "Auto-Continue Swarm: Spawn Delegates via Megaprompt"
