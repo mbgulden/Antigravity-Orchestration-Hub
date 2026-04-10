@@ -63,7 +63,7 @@
             }
         ],
         "configuration": {
-            "title": "Auto-Continue Plus Plus",
+            "title": "Antigravity Orchestration Hub",
             "properties": {
                 "autoContinue.pollingSpeed": {
                     "type": "integer",
@@ -122,6 +122,16 @@
                     "type": "string",
                     "default": "",
                     "description": "Optional: Your personal Gemini API key to power Swarm Megaprompt Decomposition via Gemini 3 (auto-selects best available model)."
+                },
+                "autoContinue.githubApiKey": {
+                    "type": "string",
+                    "default": "",
+                    "description": "GitHub Personal Access Token. Activates Jules Cloud Review & imports user repositories."
+                },
+                "autoContinue.julesApiKey": {
+                    "type": "string",
+                    "default": "",
+                    "description": "REST Authentication key required to natively spawn Jules directly via https://jules.googleapis.com."
                 },
                 "autoContinue.localModelEndpoint": {
                     "type": "string",

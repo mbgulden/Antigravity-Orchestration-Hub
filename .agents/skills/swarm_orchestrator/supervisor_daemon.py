@@ -628,6 +628,44 @@ def post_config_keys():
     conn.close()
     return jsonify({"status": "synced"}), 200
 
+@app.route("/api/config/keys/direct", methods=["POST"])
+def post_config_keys_direct():
+    """Accept raw API keys directly from the Dashboard UI and persist them.
+    
+    This is the dual-save counterpart to the IDE-synced /api/config/keys endpoint.
+    Keys are stored both as canonical names (for daemon consumption) and display
+    names (for Dashboard read-only view) with masking applied.
+    """
+    data = request.json or {}
+    
+    def mask_key(key):
+        if not key or len(key) < 8:
+            return "Not Configured"
+        return key[:7] + "•" * 15 + key[-4:]
+    
+    # Map of dashboard field -> (canonical DB key, display DB key)
+    key_mapping = {
+        "gemini_api_key": ("gemini_api_key", "autoContinue.geminiApiKey"),
+        "github_pat": ("github_pat", "autoContinue.githubApiKey"),
+        "jules_api_key": ("jules_api_key", "autoContinue.julesApiKey"),
+    }
+    
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    saved_count = 0
+    for field, (canonical, display) in key_mapping.items():
+        raw_value = data.get(field, "")
+        if raw_value:
+            c.execute("INSERT OR REPLACE INTO cached_config (key, value) VALUES (?, ?)", (canonical, raw_value))
+            c.execute("INSERT OR REPLACE INTO cached_config (key, value) VALUES (?, ?)", (display, mask_key(raw_value)))
+            saved_count += 1
+    conn.commit()
+    conn.close()
+    
+    if saved_count > 0:
+        log_telemetry(f"Dashboard Direct Key Save: {saved_count} key(s) persisted.", "info")
+    return jsonify({"status": "saved", "count": saved_count}), 200
+
 @app.route("/api/settings/throttle", methods=["GET"])
 def get_api_settings_throttle():
     return jsonify(get_throttle_config())

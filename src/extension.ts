@@ -361,17 +361,26 @@ export function activate(context: vscode.ExtensionContext) {
                 const clineConfig = vscode.workspace.getConfiguration('cline');
                 
                 const rawGemini = autoContinueConfig.get<string>('geminiApiKey', '');
+                const rawGithub = autoContinueConfig.get<string>('githubApiKey', '');
+                const rawJules = autoContinueConfig.get<string>('julesApiKey', '');
                 const rawCline = clineConfig.get<string>('apiKey', '');
                 
-                const maskKey = (key: string) => {
+                const maskKey = (key: string): string => {
                     if (!key || key.length < 8) return 'Not Configured';
                     return key.substring(0, 7) + '•'.repeat(15) + key.substring(key.length - 4);
                 };
 
+                // Dual-key mapping: display names for Dashboard read-only view,
+                // canonical names for Supervisor Daemon consumption (chat, jules, github).
                 const payload = {
                     keys: {
                         'autoContinue.geminiApiKey': maskKey(rawGemini),
-                        'cline.apiKey': maskKey(rawCline)
+                        'autoContinue.githubApiKey': maskKey(rawGithub),
+                        'autoContinue.julesApiKey': maskKey(rawJules),
+                        'cline.apiKey': maskKey(rawCline),
+                        'gemini_api_key': rawGemini,
+                        'github_pat': rawGithub,
+                        'jules_api_key': rawJules
                     }
                 };
 
@@ -389,7 +398,12 @@ export function activate(context: vscode.ExtensionContext) {
         pushSettingsToSupervisor();
         context.subscriptions.push(
             vscode.workspace.onDidChangeConfiguration(e => {
-                if (e.affectsConfiguration('autoContinue.geminiApiKey') || e.affectsConfiguration('cline.apiKey')) {
+                if (
+                    e.affectsConfiguration('autoContinue.geminiApiKey') ||
+                    e.affectsConfiguration('autoContinue.githubApiKey') ||
+                    e.affectsConfiguration('autoContinue.julesApiKey') ||
+                    e.affectsConfiguration('cline.apiKey')
+                ) {
                     pushSettingsToSupervisor();
                 }
             })
