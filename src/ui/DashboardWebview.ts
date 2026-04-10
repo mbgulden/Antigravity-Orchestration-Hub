@@ -68,6 +68,9 @@ export class DashboardWebview {
                     case 'openBrainFolder':
                         LineageManager.openBrainFolder(message.id);
                         return;
+                    case 'triggerIntervention':
+                        vscode.commands.executeCommand('antigravity.intervention');
+                        return;
                 }
             },
             null,
@@ -388,6 +391,13 @@ export class DashboardWebview {
                     <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 15px;">Monitoring active contextual bounds across all VS Code sessions. Resolving Lineage Branches up to the millisecond.</p>
 
                     ${liveWorkspacesHtml}
+
+                    <div style="margin-top: 15px; border-top: 1px solid var(--vscode-editorGroup-border); padding-top: 12px;">
+                        <button class="btn-clear" onclick="triggerIntervention()" style="width: 100%; padding: 8px; font-size: 0.95em; background: linear-gradient(135deg, var(--vscode-terminal-ansiYellow), var(--vscode-terminal-ansiRed)); color: #000; font-weight: bold; border-radius: 4px; letter-spacing: 0.5px;">
+                            🔧 Session Intervention (Halt &amp; Amend / Architectural Spire)
+                        </button>
+                        <p style="font-size: 0.75em; opacity: 0.6; text-align: center; margin-top: 6px;">Never chat with the worker while it's holding a wrench.</p>
+                    </div>
                 </div>
 
                 ${quotaHtml}
@@ -428,6 +438,10 @@ export class DashboardWebview {
 
                     function openBrainFolder(id) {
                         vscode.postMessage({ command: 'openBrainFolder', id: id });
+                    }
+
+                    function triggerIntervention() {
+                        vscode.postMessage({ command: 'triggerIntervention' });
                     }
 
                     let isActiveExpanded = false;

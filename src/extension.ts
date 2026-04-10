@@ -27,6 +27,7 @@ import { ExternalBoltOnAdapter } from './boltons/ExternalBoltOnAdapter';
 import { SupervisorDaemonManager } from './engine/SupervisorDaemonManager';
 import { PhoenixProtocol } from './engine/PhoenixProtocol';
 import { OrchestratorAgent } from './engine/OrchestratorAgent';
+import { SessionTracker } from './engine/SessionTracker';
 
 import { checkGlobalTOS } from './utils/tos';
 import { registerToggleCommand } from './commands/ToggleCommand';
@@ -38,6 +39,8 @@ import { registerEnableCDPCommand } from './commands/EnableCDPCommand';
 import { registerCreateShortcutCommand } from './commands/CreateShortcutCommand';
 import { registerRAMFlushCommand } from './commands/RAMFlushCommand';
 import { registerSyncAllowListCommand } from './commands/SyncAllowListCommand';
+import { registerInterventionCommand } from './commands/InterventionCommand';
+import { InterventionManager } from './engine/InterventionManager';
 
 /**
  * Extension entry point.
@@ -63,6 +66,14 @@ export function activate(context: vscode.ExtensionContext) {
 
     const budgetManager = BudgetManager.getInstance(stateManager);
 
+    // Session State Machine: Initialize tracker for deterministic stall detection
+    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
+    const sessionTracker = new SessionTracker(workspaceRoot);
+    sessionTracker.initialize().catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[Extension] SessionTracker initialization failed: ${message}`);
+    });
+
     // Phoenix Protocol: Self-Update & Resume
     const phoenixProtocol = new PhoenixProtocol(context, cdpHandler);
     phoenixProtocol.startTriggerWatch();
@@ -86,7 +97,7 @@ export function activate(context: vscode.ExtensionContext) {
     const unitTestingBoltOn = new UnitTestingBoltOn();
     boltOnRegistry.register(unitTestingBoltOn);
 
-    const swarmOrchestrator = new SwarmOrchestrator(handoffProtocol, contractManager, lockManager, boltOnRegistry, budgetManager, zeroTrustValidator);
+    const swarmOrchestrator = new SwarmOrchestrator(handoffProtocol, contractManager, lockManager, boltOnRegistry, budgetManager, sessionTracker, zeroTrustValidator);
 
     // Recovery Protocol for Stuck Agents
     const handleRecovery = async () => {
@@ -115,7 +126,7 @@ export function activate(context: vscode.ExtensionContext) {
     };
 
     const watchdog = new Watchdog(stateManager, handleRecovery);
-    const orchestratorAgent = new OrchestratorAgent(stateManager, contextTracker, contractManager, cdpHandler);
+    const orchestratorAgent = new OrchestratorAgent(stateManager, contextTracker, contractManager, cdpHandler, sessionTracker);
 
     // Helper to attempt running the accepting commands ensuring the webview can process them
     const executeAcceptCommands = async (commandsList: string[]): Promise<boolean> => {
@@ -261,6 +272,10 @@ export function activate(context: vscode.ExtensionContext) {
     const createShortcutCommand = registerCreateShortcutCommand();
     const ramFlushCommand = registerRAMFlushCommand(context);
     const syncAllowListCommand = registerSyncAllowListCommand(context);
+
+    // Phase F: Human Intervention Protocol
+    const interventionManager = new InterventionManager(sessionTracker, contractManager, budgetManager, workspaceRoot);
+    const interventionCommand = registerInterventionCommand(context, interventionManager, sessionTracker);
     
     // Orchestration Hub URL Opener
     const openOrchestrationHubCommand = vscode.commands.registerCommand('auto-continue.openOrchestrationHub', () => {
@@ -306,6 +321,7 @@ export function activate(context: vscode.ExtensionContext) {
         createShortcutCommand,
         ramFlushCommand,
         syncAllowListCommand,
+        interventionCommand,
         openOrchestrationHubCommand,
         verifyNativePatchesCommand,
         statusBar,
