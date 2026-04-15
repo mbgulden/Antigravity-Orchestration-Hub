@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Terminal, Send, Paperclip, X, UserCheck } from 'lucide-react';
 import type { AgentRecord } from '../App';
 
@@ -24,9 +24,9 @@ export function MegaStream({ thoughtStream, onDispatchAction, agents }: MegaStre
   const [activeTargets, setActiveTargets] = useState<string[]>(['global']);
   const [attachedFiles, setAttachedFiles] = useState<Attachment[]>([]);
 
-  const formatThoughtStream = (stream: string) => {
-    if (!stream) return [];
-    const limit = stream.length > 5000 ? stream.slice(-5000) : stream;
+  const formattedThoughtStream = useMemo(() => {
+    if (!thoughtStream) return [];
+    const limit = thoughtStream.length > 5000 ? thoughtStream.slice(-5000) : thoughtStream;
     const parts = limit.split(/(\[.*?\])/g);
     return parts.map((part, i) => {
         if (part.startsWith('[') && part.endsWith(']')) {
@@ -34,7 +34,7 @@ export function MegaStream({ thoughtStream, onDispatchAction, agents }: MegaStre
         }
         return <span key={i}>{part}</span>;
     });
-  };
+  }, [thoughtStream]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -113,7 +113,7 @@ export function MegaStream({ thoughtStream, onDispatchAction, agents }: MegaStre
         whiteSpace: 'pre-wrap',
         boxShadow: 'inset 0 0 30px rgba(0,0,0,0.8)'
       }}>
-        {thoughtStream === "" ? "// The void awaits your command..." : formatThoughtStream(thoughtStream)}
+        {thoughtStream === "" ? "// The void awaits your command..." : formattedThoughtStream}
         <div ref={endRef} />
       </div>
 

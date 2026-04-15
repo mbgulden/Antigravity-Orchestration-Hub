@@ -235,6 +235,10 @@ export class ContextTracker {
         this._writeHeartbeat();
     }
 
+    public getEstimatedTokens(): number {
+        return this._currentTokenCount;
+    }
+
     public getHealthPercentage(): number {
         const percentage = this._currentTokenCount / this._tokenLimit;
         return Math.min(percentage, 1.0);

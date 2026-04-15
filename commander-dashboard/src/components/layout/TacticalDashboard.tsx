@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Play, Hexagon, TerminalSquare, FileDigit, Network, Zap, CheckCircle2, Globe, Server, Lock, ChevronDown, ChevronUp } from 'lucide-react';
 import { ReactFlow, Background, Controls, MarkerType } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
@@ -75,9 +75,9 @@ export function TacticalDashboard({
 
   const activeInferenceAgent = activePhase === 2 ? 'Antigravity' : (activePhase === 4 ? 'GitHub Jules' : null);
 
-  const formatThoughtStream = (stream: string) => {
-    if (!stream) return [];
-    const limit = stream.length > 5000 ? stream.slice(-5000) : stream;
+  const formattedThoughtStream = useMemo(() => {
+    if (!thoughtStream) return [];
+    const limit = thoughtStream.length > 5000 ? thoughtStream.slice(-5000) : thoughtStream;
     const parts = limit.split(/(\[.*?\])/g);
     return parts.map((part, i) => {
         if (part.startsWith('[') && part.endsWith(']')) {
@@ -85,7 +85,7 @@ export function TacticalDashboard({
         }
         return <span key={i}>{part}</span>;
     });
-  };
+  }, [thoughtStream]);
 
   const initialNodes: Node[] = tasks.map((t, idx) => {
     const isLocked = mutexes.some(m => m.filepath.includes(t.title) || m.locked_by === t.assignee);
@@ -359,7 +359,7 @@ export function TacticalDashboard({
                   <button onClick={() => setShowMindStream(false)} style={{background:'transparent', border:'none', color:'white', cursor:'pointer'}}>&times;</button>
                </div>
                <div style={{flex: 1, whiteSpace:'pre-wrap', fontSize: 11, color: '#bbb', overflowY: 'auto', fontFamily: 'monospace'}}>
-                   {formatThoughtStream(thoughtStream)}
+                   {formattedThoughtStream}
                </div>
            </div>
         )}

@@ -43,6 +43,7 @@ export interface AgentContract {
     budgetLimit?: number;
     /** Maximum local context window for this thread */
     localContextMax?: number;
+    status?: 'active' | 'completed' | 'failed';
     /** B3 Target constraints */
     scopeBox?: ScopeBox;
     /** C2 Wipe and Restart Extracted Rules */
@@ -113,6 +114,29 @@ export class ContractManager {
             console.error(`[ContractManager] Failed to read contract for ${threadId}: ${message}`);
             return null;
         }
+    }
+
+    /**
+     * Retrieves all contracts in the directory.
+     */
+    public getAllContracts(): AgentContract[] {
+        const dir = this._getContractsDirPath();
+        if (!dir || !fs.existsSync(dir)) return [];
+
+        const contracts: AgentContract[] = [];
+        const files = fs.readdirSync(dir);
+        for (const file of files) {
+            if (file.endsWith('.json')) {
+                try {
+                    const content = fs.readFileSync(path.join(dir, file), 'utf8');
+                    const contract = JSON.parse(content) as AgentContract;
+                    contracts.push(contract);
+                } catch (e) {
+                    console.error(`[ContractManager] Failed to read contract file ${file}`, e);
+                }
+            }
+        }
+        return contracts;
     }
 
     /**
