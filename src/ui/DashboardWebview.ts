@@ -55,8 +55,9 @@ export class DashboardWebview {
             message => {
                 switch (message.command) {
                     case 'clearLineage':
-                        LineageManager.clearLineageHistory();
-                        DashboardWebview.currentPanel?._update(stateManager, contextTracker);
+                        LineageManager.clearLineageHistory().then(() => {
+                            DashboardWebview.currentPanel?._update(stateManager, contextTracker);
+                        });
                         return;
                     case 'openThread':
                         LineageManager.openThreadFile(message.id);
@@ -80,8 +81,8 @@ export class DashboardWebview {
         const stats = stateManager.getStats();
 
         // Fetch new global agent lists
-        const activeSessions = LineageManager.getActiveSessions();
-        const globalConversations = LineageManager.getGlobalConversations();
+        const activeSessions = await LineageManager.getActiveSessions();
+        const globalConversations = await LineageManager.getGlobalConversations();
 
         // Grab new token metrics for the local session only
         const burnRate = contextTracker.getBurnRate();

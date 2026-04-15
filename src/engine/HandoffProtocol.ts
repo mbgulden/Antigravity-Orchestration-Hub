@@ -140,7 +140,7 @@ export class HandoffProtocol {
             // Scan the previous chat context before spawning new one for Deep Feature Branch detection
             const activeEditor = vscode.window.activeTextEditor;
             const previousContextText = activeEditor ? activeEditor.document.getText() : '';
-            LineageManager.logSpawnedThread(timestampIdentifier, previousContextText, workspaceName);
+            await LineageManager.logSpawnedThread(timestampIdentifier, previousContextText, workspaceName);
 
             try {
                 if (this._cdpHandler && await this._cdpHandler.isCDPAvailable()) {
@@ -195,7 +195,7 @@ export class HandoffProtocol {
             // We use the current editor's legacy context ID as the parent to build the tree
             const activeEditor = vscode.window.activeTextEditor;
             const previousContextText = activeEditor ? activeEditor.document.getText() : '';
-            LineageManager.logSpawnedThread(threadId, previousContextText, workspaceName);
+            await LineageManager.logSpawnedThread(threadId, previousContextText, workspaceName);
 
             // 2. Spawn the new AI side panel
             try {
