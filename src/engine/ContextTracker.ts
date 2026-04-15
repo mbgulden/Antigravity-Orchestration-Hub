@@ -118,8 +118,9 @@ export class ContextTracker {
     private async _writeHeartbeat() {
         if (!this._stateManager.isActive || !this._workspacePath) return;
 
-        if (!this._sessionPathCache) {
-            const homeDir = process.env.USERPROFILE || process.env.HOME || '';
+        try {
+            if (!this._sessionPathCache) {
+                const homeDir = process.env.USERPROFILE || process.env.HOME || '';
             const sessionsDir = path.join(homeDir, '.gemini', 'antigravity', 'active_sessions');
 
             await fs.promises.mkdir(sessionsDir, { recursive: true });
@@ -134,7 +135,8 @@ export class ContextTracker {
                 timestamp: Date.now()
             };
 
-            await fs.promises.writeFile(sessionPath, JSON.stringify(heartbeat, null, 2), 'utf8');
+                await fs.promises.writeFile(this._sessionPathCache, JSON.stringify(heartbeat, null, 2), 'utf8');
+            }
         } catch (e) {
             console.error('[ContextTracker] Error writing session heartbeat:', e);
         }
@@ -146,8 +148,11 @@ export class ContextTracker {
             timestamp: Date.now()
         };
 
-        fs.promises.writeFile(this._sessionPathCache, JSON.stringify(heartbeat, null, 2), 'utf8')
-            .catch(e => console.error('[ContextTracker] Error writing session heartbeat:', e));
+        if (this._sessionPathCache) {
+            fs.promises.writeFile(this._sessionPathCache, JSON.stringify(heartbeat, null, 2), 'utf8')
+                .catch(e => console.error('[ContextTracker] Error writing session heartbeat:', e));
+        }
+
     }
 
     private _startHeartbeat() {
@@ -239,6 +244,10 @@ export class ContextTracker {
 
         this._onDidChangeHealth.fire(this.getHealthPercentage());
         this._writeHeartbeat();
+    }
+
+    public getEstimatedTokens(): number {
+        return this._currentTokenCount;
     }
 
     public getHealthPercentage(): number {

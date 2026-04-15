@@ -17,6 +17,7 @@ export class SwarmLockManager {
     private _workspaceRoot: string | undefined;
     private _fileWatcher: vscode.FileSystemWatcher | undefined;
     private _cachedLocks: FileLock[] | null = null;
+    private _writeQueue: Promise<void> = Promise.resolve();
 
     private _onLockChanged = new vscode.EventEmitter<void>();
     public readonly onLockChanged = this._onLockChanged.event;
@@ -27,6 +28,7 @@ export class SwarmLockManager {
             this._workspaceRoot = workspaceFolders[0].uri.fsPath;
             this._ensureLockFileExists();
             this._setupFileWatcher();
+            this._refreshCacheAsync().catch(e => console.error('[SwarmLockManager] Cache init error', e));
         }
     }
 
@@ -38,8 +40,7 @@ export class SwarmLockManager {
         this._fileWatcher = vscode.workspace.createFileSystemWatcher(pattern);
 
         const notifyChange = () => {
-            this._cachedLocks = null;
-            this._onLockChanged.fire();
+            this._refreshCacheAsync().then(() => this._onLockChanged.fire());
         };
         this._fileWatcher.onDidChange(notifyChange);
         this._fileWatcher.onDidCreate(notifyChange);
@@ -56,31 +57,33 @@ export class SwarmLockManager {
         if (!lockPath) return;
 
         const dir = path.dirname(lockPath);
-        if (!fs.existsSync(dir)) {
-            fs.mkdirSync(dir, { recursive: true });
-        }
-
-        if (!fs.existsSync(lockPath)) {
-            fs.writeFileSync(lockPath, JSON.stringify([], null, 2), 'utf8');
-        }
+        fs.promises.mkdir(dir, { recursive: true }).then(() => {
+            if (!fs.existsSync(lockPath)) {
+                return fs.promises.writeFile(lockPath, JSON.stringify([], null, 2), 'utf8');
+            }
+        }).catch(e => console.error('[SwarmLockManager] Error ensuring lock file', e));
     }
 
     /**
      * Reads all active locks from the shared file.
      */
     private _readLocks(): FileLock[] {
-        if (this._cachedLocks !== null) return this._cachedLocks;
+        return this._cachedLocks || [];
+    }
 
+    private async _refreshCacheAsync(): Promise<void> {
         const lockPath = this._getLockFilePath();
-        if (!lockPath || !fs.existsSync(lockPath)) return [];
+        if (!lockPath || !fs.existsSync(lockPath)) {
+            this._cachedLocks = [];
+            return;
+        }
 
         try {
-            const content = fs.readFileSync(lockPath, 'utf8');
+            const content = await fs.promises.readFile(lockPath, 'utf8');
             this._cachedLocks = JSON.parse(content) as FileLock[];
-            return this._cachedLocks;
         } catch (e) {
-            console.error('[SwarmLockManager] Error reading lock file', e);
-            return [];
+            console.error('[SwarmLockManager] Error async reading lock file', e);
+            this._cachedLocks = [];
         }
     }
 
@@ -91,13 +94,15 @@ export class SwarmLockManager {
         const lockPath = this._getLockFilePath();
         if (!lockPath) return;
 
-        try {
-            this._cachedLocks = locks;
-            fs.writeFileSync(lockPath, JSON.stringify(locks, null, 2), 'utf8');
+        this._cachedLocks = locks;
+        const currentLocks = [...locks];
+        this._writeQueue = this._writeQueue.then(() =>
+            fs.promises.writeFile(lockPath, JSON.stringify(currentLocks, null, 2), 'utf8')
+        ).then(() => {
             this._onLockChanged.fire();
-        } catch (e) {
-            console.error('[SwarmLockManager] Error writing lock file', e);
-        }
+        }).catch(e => {
+            console.error('[SwarmLockManager] Error async writing lock file', e);
+        });
     }
 
     /**

@@ -76,6 +76,22 @@ export class ContractManager {
     /**
      * Deletes a contract once a worker has completed its task.
      */
+    public getAllContracts(): AgentContract[] {
+        const dir = this._getContractsDirPath();
+        if (!dir || !fs.existsSync(dir)) return [];
+        const files = fs.readdirSync(dir);
+        const contracts: AgentContract[] = [];
+        for (const file of files) {
+            if (file.endsWith('.json')) {
+                try {
+                    const content = fs.readFileSync(path.join(dir, file), 'utf8');
+                    contracts.push(JSON.parse(content) as AgentContract);
+                } catch (e) {}
+            }
+        }
+        return contracts;
+    }
+
     public resolveContract(threadId: string): void {
         const dir = this._getContractsDirPath();
         if (!dir) return;

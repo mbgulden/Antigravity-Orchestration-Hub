@@ -47,7 +47,7 @@ export class OrchestratorAgent {
         }
 
         // Tier 1 Check: Are there active contracts but we've been stalled for >2 ticks (120s)?
-        const activeContracts = this._contractManager.getAllContracts().filter(c => c.status === 'active');
+        const activeContracts = this._contractManager.getAllContracts();
         
         if (activeContracts.length > 0 && this._consecutiveStalls >= 2) {
             console.warn(`[OrchestratorAgent] Detected Swarm Stagnation. Agent '${activeContracts[0].role}' stalled for >120s. Initiating Rescue Nudge...`);
