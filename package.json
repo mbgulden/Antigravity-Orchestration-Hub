@@ -165,7 +165,7 @@
         "@types/react-dom": "^19.2.3",
         "@types/vscode": "^1.85.0",
         "@types/ws": "^8.18.1",
-        "esbuild": "^0.20.0",
+        "esbuild": "^0.28.0",
         "mocha": "^11.7.5",
         "react": "^19.2.4",
         "react-dom": "^19.2.4",
