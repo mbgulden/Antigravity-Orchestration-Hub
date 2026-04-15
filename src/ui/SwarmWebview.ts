@@ -151,12 +151,10 @@ export class SwarmWebview {
 
         let boltOnHtml = '';
         if (registeredBoltOns.length > 0) {
-            registeredBoltOns.forEach(b => {
-                boltOnHtml += `<div class="card">
+            boltOnHtml = registeredBoltOns.map(b => `<div class="card">
                     <h3>🧩 ${b.id}</h3>
                     <p>${b.description || 'No description provided.'}</p>
-                </div>`;
-            });
+                </div>`).join('');
         } else {
             boltOnHtml = `<div class="empty-state">No Bolt-Ons registered yet. Waiting for extension to register skills...</div>`;
         }
@@ -165,8 +163,7 @@ export class SwarmWebview {
         const telemetry = this._budgetManager.getAllTelemetry();
         let telemetryHtml = '';
         if (telemetry.length > 0) {
-            telemetryHtml = `<div class="card-grid">`;
-            telemetry.forEach(t => {
+            const telemetryListHtml = telemetry.map(t => {
                 const cloudTokens = t.targetHead === 'Headless API' ? `${t.cloudTokensUsed} / ${t.budgetLimit || '∞'} Tokens` : 'N/A';
                 
                 let localContextHtml = '';
@@ -182,15 +179,15 @@ export class SwarmWebview {
                     </div>`;
                 }
 
-                telemetryHtml += `
+                return `
                 <div class="card" style="border-left-color: var(--vscode-terminal-ansiYellow);">
                     <h3 style="margin-bottom: 2px;">${t.agentRole} <span style="font-size: 0.7em; opacity: 0.6; font-weight: normal;">(${t.threadId.substring(0, 8)})</span></h3>
                     <p style="font-size: 0.8em; margin-bottom: 8px; opacity: 0.7;">Route: ${t.targetHead}</p>
                     <p style="margin-bottom: 5px;"><strong>Cloud API Burn:</strong> <span style="color: var(--vscode-terminal-ansiCyan); font-family: monospace;">${cloudTokens}</span></p>
                     ${localContextHtml}
                 </div>`;
-            });
-            telemetryHtml += `</div>`;
+            }).join('');
+            telemetryHtml = `<div class="card-grid">${telemetryListHtml}</div>`;
         } else {
             telemetryHtml = `<div class="empty-state" style="opacity: 0.6;">No agents currently active in the Swarm.</div>`;
         }
@@ -199,8 +196,7 @@ export class SwarmWebview {
         let cardsHtml = '';
 
         if (this._draftContracts.length > 0 && !isWaiting) {
-            cardsHtml = `<div class="card-grid">`;
-            this._draftContracts.forEach((contract, index) => {
+            const draftListHtml = this._draftContracts.map((contract, index) => {
                 const safeRole = this._escapeHtml(contract.role);
                 const safeDesc = this._escapeHtml(contract.taskDescription);
                 const safeAllowed = this._escapeHtml(Array.isArray(contract.allowedDirectories) ? contract.allowedDirectories.join(', ') : contract.allowedDirectories);
@@ -208,7 +204,7 @@ export class SwarmWebview {
                 const safeThreadId = this._escapeHtml(contract.threadId);
                 const safeTargetHead = this._escapeHtml(contract.targetHead);
 
-                cardsHtml += `
+                return `
                 <div class="agent-card card" id="card-${index}">
                     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
                         <input type="text" class="role-input" value="${safeRole}" id="role-${index}" placeholder="Agent Role">
@@ -244,9 +240,8 @@ export class SwarmWebview {
                     <input type="text" class="paths-input" id="readonly-${index}" value="${safeReadOnly}">
                     <input type="hidden" id="thread-${index}" value="${safeThreadId}">
                 </div>`;
-            });
-            cardsHtml += `</div>
-
+            }).join('');
+            cardsHtml = `<div class="card-grid">${draftListHtml}</div>
             <div style="margin-top: 20px; text-align: center;">
                 <button class="btn-primary launch-swarms" onclick="launchSwarm()" style="width: 100%; max-width: 400px; padding: 15px;">
                     🚀 Dispatch ${this._draftContracts.length} Swarm Worker(s)
