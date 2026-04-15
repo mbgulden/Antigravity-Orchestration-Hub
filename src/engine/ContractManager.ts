@@ -11,6 +11,7 @@ export interface AgentContract {
     targetHead: 'Antigravity UI' | 'Headless API' | 'Local AI' | 'GitHub Jules';
     budgetLimit?: number;
     localContextMax?: number;
+    status?: 'active' | 'completed' | 'failed';
 }
 
 /**
@@ -71,6 +72,29 @@ export class ContractManager {
             console.error(`[ContractManager] Failed to read contract for ${threadId}`, e);
             return null;
         }
+    }
+
+    /**
+     * Retrieves all contracts in the directory.
+     */
+    public getAllContracts(): AgentContract[] {
+        const dir = this._getContractsDirPath();
+        if (!dir || !fs.existsSync(dir)) return [];
+
+        const contracts: AgentContract[] = [];
+        const files = fs.readdirSync(dir);
+        for (const file of files) {
+            if (file.endsWith('.json')) {
+                try {
+                    const content = fs.readFileSync(path.join(dir, file), 'utf8');
+                    const contract = JSON.parse(content) as AgentContract;
+                    contracts.push(contract);
+                } catch (e) {
+                    console.error(`[ContractManager] Failed to read contract file ${file}`, e);
+                }
+            }
+        }
+        return contracts;
     }
 
     /**
