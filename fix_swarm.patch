@@ -1,0 +1,77 @@
+--- src/engine/SwarmLockManager.ts
++++ src/engine/SwarmLockManager.ts
+@@ -23,8 +23,9 @@
+         const workspaceFolders = vscode.workspace.workspaceFolders;
+         if (workspaceFolders && workspaceFolders.length > 0) {
+             this._workspaceRoot = workspaceFolders[0].uri.fsPath;
++            this._cachedLocks = [];
+             this._ensureLockFileExists();
+             this._setupFileWatcher();
++            this._reloadLocksAsync();
+         }
+     }
+
+@@ -37,8 +38,7 @@
+         this._fileWatcher = vscode.workspace.createFileSystemWatcher(pattern);
+
+         const notifyChange = () => {
+-            this._cachedLocks = null;
+-            this._onLockChanged.fire();
++            this._reloadLocksAsync();
+         };
+         this._fileWatcher.onDidChange(notifyChange);
+         this._fileWatcher.onDidCreate(notifyChange);
+@@ -66,6 +66,21 @@
+         }
+     }
+
++    private _reloadLocksAsync(): void {
++        const lockPath = this._getLockFilePath();
++        if (!lockPath || !fs.existsSync(lockPath)) {
++            this._cachedLocks = [];
++            this._onLockChanged.fire();
++            return;
++        }
++        fs.promises.readFile(lockPath, 'utf8').then(content => {
++            this._cachedLocks = JSON.parse(content) as FileLock[];
++            this._onLockChanged.fire();
++        }).catch(e => {
++            console.error('[SwarmLockManager] Error reading lock file asynchronously', e);
++        });
++    }
++
+     /**
+      * Reads all active locks from the shared file.
+      */
+@@ -74,13 +89,7 @@
+
+         const lockPath = this._getLockFilePath();
+         if (!lockPath || !fs.existsSync(lockPath)) return [];
+-
+-        try {
+-            const content = fs.readFileSync(lockPath, 'utf8');
+-            this._cachedLocks = JSON.parse(content) as FileLock[];
+-            return this._cachedLocks;
+-        } catch (e) {
+-            console.error('[SwarmLockManager] Error reading lock file', e);
+-            return [];
+-        }
++
++        return [];
+     }
+
+     /**
+@@ -95,8 +104,11 @@
+
+         try {
+             this._cachedLocks = locks;
+-            fs.writeFileSync(lockPath, JSON.stringify(locks, null, 2), 'utf8');
+-            this._onLockChanged.fire();
++            fs.promises.writeFile(lockPath, JSON.stringify(locks, null, 2), 'utf8').then(() => {
++                this._onLockChanged.fire();
++            }).catch(e => {
++                console.error('[SwarmLockManager] Error writing lock file asynchronously', e);
++            });
+         } catch (e) {
+             console.error('[SwarmLockManager] Error writing lock file', e);
+         }

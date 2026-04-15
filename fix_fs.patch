@@ -1,0 +1,32 @@
+--- src/engine/SwarmLockManager.ts
++++ src/engine/SwarmLockManager.ts
+@@ -75,9 +75,12 @@
+         if (!lockPath || !fs.existsSync(lockPath)) return [];
+
+         try {
+-            const content = fs.readFileSync(lockPath, 'utf8');
+-            this._cachedLocks = JSON.parse(content) as FileLock[];
+-            return this._cachedLocks;
++            fs.promises.readFile(lockPath, 'utf8').then((content) => {
++                this._cachedLocks = JSON.parse(content) as FileLock[];
++            }).catch(e => {
++                console.error('[SwarmLockManager] Error reading lock file asynchronously', e);
++            });
++            return this._cachedLocks || [];
+         } catch (e) {
+             console.error('[SwarmLockManager] Error reading lock file', e);
+             return [];
+@@ -93,9 +96,11 @@
+
+         try {
+             this._cachedLocks = locks;
+-            fs.writeFileSync(lockPath, JSON.stringify(locks, null, 2), 'utf8');
+-            this._onLockChanged.fire();
++            fs.promises.writeFile(lockPath, JSON.stringify(locks, null, 2), 'utf8').then(() => {
++                this._onLockChanged.fire();
++            }).catch(e => {
++                console.error('[SwarmLockManager] Error writing lock file asynchronously', e);
++            });
+         } catch (e) {
+             console.error('[SwarmLockManager] Error writing lock file', e);
+         }

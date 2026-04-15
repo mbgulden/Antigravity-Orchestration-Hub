@@ -27,6 +27,7 @@ export class SwarmLockManager {
             this._workspaceRoot = workspaceFolders[0].uri.fsPath;
             this._ensureLockFileExists();
             this._setupFileWatcher();
+            this._reloadLocksAsync();
         }
     }
 
@@ -38,8 +39,7 @@ export class SwarmLockManager {
         this._fileWatcher = vscode.workspace.createFileSystemWatcher(pattern);
 
         const notifyChange = () => {
-            this._cachedLocks = null;
-            this._onLockChanged.fire();
+            this._reloadLocksAsync();
         };
         this._fileWatcher.onDidChange(notifyChange);
         this._fileWatcher.onDidCreate(notifyChange);
@@ -68,24 +68,41 @@ export class SwarmLockManager {
     /**
      * Reads all active locks from the shared file.
      */
+    /**
+     * ⚡ Bolt Optimization:
+     * Reads the lock file asynchronously to avoid blocking the Extension Host event loop.
+     * This cache is kept fresh via vscode.FileSystemWatcher, making `isLocked` a fast O(1) lookup.
+     */
+    private _reloadLocksAsync(): void {
+        const lockPath = this._getLockFilePath();
+        if (!lockPath || !fs.existsSync(lockPath)) {
+            this._cachedLocks = [];
+            this._onLockChanged.fire();
+            return;
+        }
+        fs.promises.readFile(lockPath, 'utf8').then(content => {
+            this._cachedLocks = JSON.parse(content) as FileLock[];
+            this._onLockChanged.fire();
+        }).catch(e => {
+            console.error('[SwarmLockManager] Error reading lock file asynchronously', e);
+        });
+    }
+
+    /**
+     * Reads all active locks from the shared file.
+     */
     private _readLocks(): FileLock[] {
         if (this._cachedLocks !== null) return this._cachedLocks;
-
-        const lockPath = this._getLockFilePath();
-        if (!lockPath || !fs.existsSync(lockPath)) return [];
-
-        try {
-            const content = fs.readFileSync(lockPath, 'utf8');
-            this._cachedLocks = JSON.parse(content) as FileLock[];
-            return this._cachedLocks;
-        } catch (e) {
-            console.error('[SwarmLockManager] Error reading lock file', e);
-            return [];
-        }
+        return [];
     }
 
     /**
      * Writes locks to the shared file.
+     */
+    /**
+     * ⚡ Bolt Optimization:
+     * Writes locks to the shared file asynchronously to prevent blocking the VS Code UI
+     * when multiple agent workers acquire or release locks simultaneously.
      */
     private _writeLocks(locks: FileLock[]): void {
         const lockPath = this._getLockFilePath();
@@ -93,8 +110,11 @@ export class SwarmLockManager {
 
         try {
             this._cachedLocks = locks;
-            fs.writeFileSync(lockPath, JSON.stringify(locks, null, 2), 'utf8');
-            this._onLockChanged.fire();
+            fs.promises.writeFile(lockPath, JSON.stringify(locks, null, 2), 'utf8').then(() => {
+                this._onLockChanged.fire();
+            }).catch(e => {
+                console.error('[SwarmLockManager] Error writing lock file asynchronously', e);
+            });
         } catch (e) {
             console.error('[SwarmLockManager] Error writing lock file', e);
         }

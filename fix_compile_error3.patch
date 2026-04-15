@@ -1,0 +1,11 @@
+--- src/engine/ContractManager.ts
++++ src/engine/ContractManager.ts
+@@ -10,6 +10,7 @@
+     readOnlyDirectories: string[];
+     targetHead: 'Antigravity UI' | 'Headless API' | 'Local AI' | 'GitHub Jules';
+     budgetLimit?: number;
+     localContextMax?: number;
++    status?: 'active' | 'completed' | 'failed' | 'paused';
+ }
+
+ /**

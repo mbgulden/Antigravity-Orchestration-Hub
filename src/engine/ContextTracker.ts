@@ -240,6 +240,10 @@ export class ContextTracker {
         return Math.min(percentage, 1.0);
     }
 
+    public getEstimatedTokens(): number {
+        return this._currentTokenCount;
+    }
+
     public isStable(): boolean {
         // Return true if no tokens have been added in the last 60 seconds (Graceful Handoff)
         return (Date.now() - this._lastTokenIncreaseTime) > 60000;
