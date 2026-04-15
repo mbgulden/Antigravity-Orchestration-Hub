@@ -14,7 +14,7 @@ export async function checkGlobalTOS(context: vscode.ExtensionContext): Promise<
     // Extract dynamic version from package.json
     const extensionVersion = context.extension.packageJSON.version || "Unknown";
 
-    const tosMessage = `[Auto-Continue Plus Plus v${extensionVersion}] By using this extension, you acknowledge that it actively automates AI actions, automatically accepts diffs on your behalf, and seamlessly synchronizes AI conversation data across your workspace to support multi-environment roaming. The author is not liable for data loss or unintended AI agent behavior. Do you agree to these terms?`;
+    const tosMessage = `[Antigravity Orchestration Hub v${extensionVersion}] By using this extension, you acknowledge that it actively automates AI actions, automatically accepts diffs on your behalf, and seamlessly synchronizes AI conversation data across your workspace to support multi-environment roaming. The author is not liable for data loss or unintended AI agent behavior. Do you agree to these terms?`;
 
     const selection = await vscode.window.showWarningMessage(tosMessage, "I Agree", "Decline");
 
@@ -24,6 +24,6 @@ export async function checkGlobalTOS(context: vscode.ExtensionContext): Promise<
     }
 
     // User declined
-    vscode.window.showWarningMessage("Auto-Continue Plus Plus requires TOS acceptance to function. The extension will remain paused and idle.");
+    vscode.window.showWarningMessage("Antigravity Orchestration Hub requires TOS acceptance to function. The extension will remain paused and idle.");
     return false;
 }

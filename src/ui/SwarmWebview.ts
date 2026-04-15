@@ -114,6 +114,7 @@ export class SwarmWebview {
 
         const finalizedContracts = contracts.map(c => ({
             threadId: c.threadId,
+            personaId: c.personaId,
             role: c.role,
             taskDescription: c.taskDescription,
             allowedDirectories: c.allowedDirectories.split(',').map((s: string) => s.trim()).filter((s: string) => s),
@@ -201,6 +202,7 @@ export class SwarmWebview {
         if (this._draftContracts.length > 0 && !isWaiting) {
             cardsHtml = `<div class="card-grid">`;
             this._draftContracts.forEach((contract, index) => {
+                const safePersonaId = this._escapeHtml(contract.personaId);
                 const safeRole = this._escapeHtml(contract.role);
                 const safeDesc = this._escapeHtml(contract.taskDescription);
                 const safeAllowed = this._escapeHtml(Array.isArray(contract.allowedDirectories) ? contract.allowedDirectories.join(', ') : contract.allowedDirectories);
@@ -242,6 +244,7 @@ export class SwarmWebview {
 
                     <label>Read-Only Context Directories (comma separated)</label>
                     <input type="text" class="paths-input" id="readonly-${index}" value="${safeReadOnly}">
+                    <input type="hidden" id="personaId-${index}" value="${safePersonaId}">
                     <input type="hidden" id="thread-${index}" value="${safeThreadId}">
                 </div>`;
             });
@@ -366,6 +369,7 @@ export class SwarmWebview {
                         
                         contracts.push({
                             threadId: document.getElementById('thread-' + indexId).value,
+                            personaId: document.getElementById('personaId-' + indexId).value,
                             role: document.getElementById('role-' + indexId).value,
                             taskDescription: document.getElementById('desc-' + indexId).value,
                             allowedDirectories: document.getElementById('allowed-' + indexId).value,

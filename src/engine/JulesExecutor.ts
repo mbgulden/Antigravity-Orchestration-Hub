@@ -5,6 +5,12 @@ import { exec } from 'child_process';
 import { AgentContract, ContractManager } from './ContractManager';
 import { BudgetManager } from './BudgetManager';
 import { DashboardWebview } from '../ui/DashboardWebview';
+import { TelemetryRouter } from '../loggers/TelemetryRouter';
+
+export interface JulesExecutionOptions {
+    scoutBranch?: string;
+    isScoutMission?: boolean;
+}
 
 export class JulesExecutor {
     constructor(
@@ -51,8 +57,8 @@ export class JulesExecutor {
         });
     }
 
-    public async execute(contract: AgentContract): Promise<void> {
-        console.log(`[GitHub Jules] Starting Cloud Swarm Worker: ${contract.role} (${contract.threadId})`);
+    public async execute(contract: AgentContract, options?: JulesExecutionOptions): Promise<void> {
+        TelemetryRouter.routeEvent(contract.threadId, { level: 'info', message: `[GitHub Jules] Starting Cloud Swarm Worker: ${contract.role}` });
         this._broadcastStream(contract.threadId, contract.role, 'Starting GitHub Jules Cloud Orchestration...');
         this._updateSwarmDashboard(`Initializing session for ${contract.role} (${contract.threadId})...`);
 
@@ -103,15 +109,40 @@ export class JulesExecutor {
             }
 
             try {
+                if (options?.scoutBranch) {
+                    await this._executeShellCommand(cwd, `git checkout -b ${options.scoutBranch}`);
+                }
+                
                 await this._executeShellCommand(cwd, 'git add .');
                 await this._executeShellCommand(cwd, `git commit -m "Auto-checkpoint & Context Sync for Jules Cloud Review [${contract.threadId}]"`);
             } catch (e) {
                 // Ignore empty-commit errors
             }
             
-            await this._executeShellCommand(cwd, 'git push');
+            if (options?.scoutBranch) {
+                await this._executeShellCommand(cwd, `git push origin ${options.scoutBranch}`);
+                await this._executeShellCommand(cwd, `git checkout -`);
+            } else {
+                await this._executeShellCommand(cwd, 'git push');
+            }
 
             let promptPayload = contract.taskDescription;
+
+            if (contract.scopeBox) {
+                const scopeBoxJson = JSON.stringify(contract.scopeBox, null, 2);
+                promptPayload = `[STRICT SCOPE BOX ENFORCEMENT]
+You are bound absolutely by the following JSON boundary configuration. You must NOT read or modify files outside \`allowed_files\`. You must NOT enter \`forbidden_directories\`.
+
+${scopeBoxJson}
+
+**Jules' Implementation Rule:** If you attempt to use any tool to read or modify a file outside the \`allowed_files\` array, the Orchestrator will instantly reject the tool call with a hard 403-style boundary error. When you hit a 403, you MUST trigger a contextual rewind, pause, and formulate a new approach using only allowed files.
+
+[TASK DESCRIPTION]
+${contract.taskDescription}
+
+[ROUTING IDENTIFIER: ${contract.threadId}]
+You are bound to ExecutionID ${contract.threadId}. Ensure all your commits, artifact emission blocks, and final markdown pull request bodies lead with "[ExecutionState: ${contract.threadId}]" precisely.`;
+            }
 
             // Scrub the prompt so we don't break the OS exec string (quotes, tabs, and newlines)
             const safePrompt = promptPayload.replace(/"/g, '\\"').replace(/\n/g, ' ').replace(/\r/g, ' ').replace(/\t/g, ' ');
@@ -135,13 +166,13 @@ export class JulesExecutor {
             vscode.window.showInformationMessage(`GitHub Jules session spawned: ${sessionId}.`);
             
         } catch (e: any) {
-            console.error(`[GitHub Jules] Execution Failed:`, e);
+            TelemetryRouter.bubbleCritical(contract.threadId, `Execution Failed: ${e.message}`);
             this._broadcastStream(contract.threadId, contract.role, `Shell exception: ${e.message}`, 'error');
             this._updateSwarmDashboard(`CRITICAL ERROR during Jules Orchestration: ${e.message}`);
         }
 
         this._contractManager.resolveContract(contract.threadId);
         this._budgetManager.resolveThread(contract.threadId);
-        console.log(`[GitHub Jules] Completed setup for: ${contract.role} (${contract.threadId})`);
+        TelemetryRouter.routeEvent(contract.threadId, { level: 'info', message: `[GitHub Jules] Completed setup for: ${contract.role}` });
     }
 }

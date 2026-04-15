@@ -3,6 +3,7 @@
 src/**
 .gitignore
 .yarnrc
+.env*
 **/*.ts
 **/*.map
 
