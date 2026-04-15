@@ -1,22 +1,63 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import type { PersonaId } from './PersonaTypes';
+import { getPersona, isValidPersonaId } from './PersonaRegistry';
+import { KnowledgeIndexer } from './KnowledgeIndexer';
 
+/**
+ * The restrictive boundaries in which a Swarm Worker is allowed to operate.
+ * Phase B3 integration: Extends explicit file-level and directory restrictions.
+ */
+export interface ScopeBox {
+    allowed_files: string[];
+    forbidden_directories: string[];
+    max_actions: number;
+    objective_exit_criteria: string;
+}
+
+/**
+ * Defines the strict contract boundaries for a Worker Agent in the Swarm.
+ *
+ * The `personaId` field links to the Persona Registry for system prompt
+ * injection. The `role` field is kept as a human-readable display name
+ * (populated from PersonaDefinition.displayName) for backward compatibility
+ * with dashboard UIs and log output.
+ */
 export interface AgentContract {
+    /** Unique thread identifier for this contract */
     threadId: string;
+    /** Typed persona identifier from the Persona Registry */
+    personaId: PersonaId;
+    /** Human-readable role name (from PersonaDefinition.displayName) */
     role: string;
+    /** The full task description assigned to this agent */
     taskDescription: string;
+    /** Directories the agent is allowed to modify */
     allowedDirectories: string[];
+    /** Directories the agent may read but not modify */
     readOnlyDirectories: string[];
+    /** Execution target head */
     targetHead: 'Antigravity UI' | 'Headless API' | 'Local AI' | 'GitHub Jules';
+    /** Optional cloud API token budget limit */
     budgetLimit?: number;
+    /** Maximum local context window for this thread */
     localContextMax?: number;
     status?: 'active' | 'completed' | 'failed';
+    /** B3 Target constraints */
+    scopeBox?: ScopeBox;
+    /** C2 Wipe and Restart Extracted Rules */
+    antiPatternRule?: string;
+    restartRecommendation?: string;
 }
 
 /**
  * Handles the creation, retrieval, and enforcement prompts for Agent Contracts.
  * Contracts define the strict boundaries for a Worker Agent in the Swarm.
+ *
+ * Phase B1 integration: The enforcement prompt now injects the persona's
+ * full system prompt from the Persona Registry, replacing generic role strings
+ * with production-quality, scoped instructions with HARD RESTRICTIONS.
  */
 export class ContractManager {
     private readonly CONTRACTS_DIR = '.antigravity/contracts';
@@ -31,13 +72,13 @@ export class ContractManager {
     }
 
     private _getContractsDirPath(): string | null {
-        if (!this._workspaceRoot) return null;
+        if (!this._workspaceRoot) { return null; }
         return path.join(this._workspaceRoot, this.CONTRACTS_DIR);
     }
 
     private _ensureContractsDirExists(): void {
         const dir = this._getContractsDirPath();
-        if (!dir) return;
+        if (!dir) { return; }
 
         if (!fs.existsSync(dir)) {
             fs.mkdirSync(dir, { recursive: true });
@@ -49,7 +90,7 @@ export class ContractManager {
      */
     public createContract(contract: AgentContract): void {
         const dir = this._getContractsDirPath();
-        if (!dir) return;
+        if (!dir) { return; }
 
         const contractPath = path.join(dir, `${contract.threadId}.json`);
         fs.writeFileSync(contractPath, JSON.stringify(contract, null, 2), 'utf8');
@@ -60,16 +101,17 @@ export class ContractManager {
      */
     public getContract(threadId: string): AgentContract | null {
         const dir = this._getContractsDirPath();
-        if (!dir) return null;
+        if (!dir) { return null; }
 
         const contractPath = path.join(dir, `${threadId}.json`);
-        if (!fs.existsSync(contractPath)) return null;
+        if (!fs.existsSync(contractPath)) { return null; }
 
         try {
             const content = fs.readFileSync(contractPath, 'utf8');
             return JSON.parse(content) as AgentContract;
-        } catch (e) {
-            console.error(`[ContractManager] Failed to read contract for ${threadId}`, e);
+        } catch (e: unknown) {
+            const message = e instanceof Error ? e.message : String(e);
+            console.error(`[ContractManager] Failed to read contract for ${threadId}: ${message}`);
             return null;
         }
     }
@@ -102,7 +144,7 @@ export class ContractManager {
      */
     public resolveContract(threadId: string): void {
         const dir = this._getContractsDirPath();
-        if (!dir) return;
+        if (!dir) { return; }
 
         const contractPath = path.join(dir, `${threadId}.json`);
         if (fs.existsSync(contractPath)) {
@@ -111,21 +153,64 @@ export class ContractManager {
     }
 
     /**
-     * Generates the strict system prompt override to enforce the contract boundaries.
+     * Generates the strict system prompt override to enforce contract boundaries.
+     *
+     * Phase B1: Now injects the persona's full system prompt (including HARD
+     * RESTRICTIONS) from the Persona Registry, giving every agent a
+     * production-grade, scoped identity instead of a generic role string.
      */
     public generateEnforcementPrompt(contract: AgentContract): string {
         let prompt = `[SYSTEM OVERRIDE: SWARM CONTRACT ENFORCEMENT]\n\n`;
+
+        if (contract.antiPatternRule) {
+            prompt += `[CRITICAL SYSTEM RESTART MEMORY]\n`;
+            prompt += `You are picking up an in-progress task. A previous worker encountered a critical failure.\n`;
+            prompt += `You must read the following Anti-Pattern and NEVER repeat it:\n`;
+            prompt += `>>> ${contract.antiPatternRule} <<<\n\n`;
+            
+            if (contract.restartRecommendation) {
+                prompt += `Resume execution at: ${contract.restartRecommendation}\n\n`;
+            }
+        }
+
+        // Inject the persona's full system prompt if valid
+        if (isValidPersonaId(contract.personaId)) {
+            const persona = getPersona(contract.personaId);
+            prompt += `[PERSONA: ${persona.displayName}]\n`;
+            prompt += `${persona.systemPrompt}\n\n`;
+        }
+
+        prompt += `\n[HITCHHIKER'S GUIDE]\n`;
+        prompt += `The following structural guides and architectures are available to you in the system index:\n`;
+        
+        const workspaceRoot = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+        if (workspaceRoot) {
+            const index = KnowledgeIndexer.generateIndex(workspaceRoot);
+            if (index.entries.length > 0) {
+                index.entries.forEach(e => {
+                    prompt += `- path: \`"${e.relativePath}"\` | size: ~${e.wordCount} words\n  desc: ${e.description}\n`;
+                });
+            } else {
+                prompt += `- No specific knowledge documents are indexed for this workspace.\n`;
+            }
+        } else {
+            prompt += `- Index unavailable (no active workspace).\n`;
+        }
+
+        prompt += `\n**Knowledge Retrieval Protocol:**\n`;
+        prompt += `Do not operate on assumptions regarding architecture, deployment, or infrastructure. Consult the [HITCHHIKER'S GUIDE] index above. If your task overlaps with an entry in the index, you MUST fetch the document via \`read_knowledge_document\` before executing any edits or terminal commands.\n\n`;
+
         prompt += `You are operating as a specialized WORKER AGENT within a larger Swarm.\n`;
         prompt += `ROLE: ${contract.role}\n`;
         prompt += `TASK: ${contract.taskDescription}\n\n`;
 
-        prompt += `-- - HARD CONSTRAINTS-- -\n`;
-        prompt += `1. RESTRICTED SCOPE: You are only permitted to edit files within the following directories: \n`;
+        prompt += `--- HARD CONSTRAINTS ---\n`;
+        prompt += `1. RESTRICTED SCOPE: You are only permitted to edit files within the following directories:\n`;
         contract.allowedDirectories.forEach(dir => prompt += `   - ${dir}\n`);
 
         if (contract.readOnlyDirectories.length > 0) {
-            prompt += `\n2.READ - ONLY SCOPE: You may refer to files in these directories for context, but MUST NOT edit them: \n`;
-            contract.readOnlyDirectories.forEach(dir => prompt += `   - ${dir} \n`);
+            prompt += `\n2. READ-ONLY SCOPE: You may refer to files in these directories for context, but MUST NOT edit them:\n`;
+            contract.readOnlyDirectories.forEach(dir => prompt += `   - ${dir}\n`);
         }
 
         prompt += `\n3. MUTEX LOCKS: The workspace is shared. You MUST check out files before editing. Run \`node .antigravity/swarm.js lock <filepath> ${contract.threadId}\` in your terminal. If it fails, another agent is editing it. Wait and try again.\n`;
