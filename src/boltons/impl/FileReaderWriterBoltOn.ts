@@ -57,14 +57,6 @@ export class FileReaderWriterBoltOn implements IBoltOn {
                 if (!isAllowed || isReadOnly) {
                     throw new Error(`[FileReaderWriter] Security Violation: Agent '${contract.role}' (${taskId}) is not permitted to WRITE to '${filePath}'. Allowed directories: ${contract.allowedDirectories.join(', ')}`);
                 }
-
-                // 2. Mutex Lock Enforcement
-                if (this._lockManager.isLocked(absolutePath)) {
-                    const lockOwner = this._lockManager.getLockOwner(absolutePath);
-                    if (lockOwner !== taskId) {
-                        throw new Error(`[FileReaderWriter] Mutex Conflict: File '${filePath}' is currently locked by another agent (${lockOwner}). Wait and retry later.`);
-                    }
-                }
             } else if (intent === 'read_file') {
                 if (!isAllowed && !isReadOnly) {
                     throw new Error(`[FileReaderWriter] Security Violation: Agent '${contract.role}' (${taskId}) is not permitted to READ from '${filePath}'.`);
@@ -82,15 +74,20 @@ export class FileReaderWriterBoltOn implements IBoltOn {
 
         try {
             if (intent === 'read_file') {
-                if (!fs.existsSync(absolutePath)) {
-                    return {
-                        success: false,
-                        message: `File not found: ${filePath}`,
-                        errorDetails: 'The specified file does not exist.'
-                    };
+                try {
+                    await fs.promises.stat(absolutePath);
+                } catch (e: any) {
+                    if (e.code === 'ENOENT') {
+                        return {
+                            success: false,
+                            message: `File not found: ${filePath}`,
+                            errorDetails: 'The specified file does not exist.'
+                        };
+                    }
+                    throw e;
                 }
 
-                const content = fs.readFileSync(absolutePath, 'utf8');
+                const content = await fs.promises.readFile(absolutePath, 'utf8');
                 return {
                     success: true,
                     message: `Successfully read file: ${filePath}`,
@@ -98,6 +95,16 @@ export class FileReaderWriterBoltOn implements IBoltOn {
                 };
 
             } else if (intent === 'write_file') {
+                // Check Lock Conflicts before writing
+                const lockOwner = await this._lockManager.getLockOwner(absolutePath);
+                if (lockOwner && lockOwner !== taskId) {
+                    return {
+                        success: false,
+                        message: `Mutex Conflict: File '${filePath}' is currently locked by another agent (${lockOwner}).`,
+                        errorDetails: 'Wait and retry later.'
+                    };
+                }
+
                 const newContent = context['content'] as string;
                 if (typeof newContent !== 'string') {
                     return {
@@ -108,7 +115,7 @@ export class FileReaderWriterBoltOn implements IBoltOn {
                 }
 
                 // Acquire Lock before writing
-                const acquired = this._lockManager.acquireLock(absolutePath, taskId);
+                const acquired = await this._lockManager.acquireLock(absolutePath, taskId);
                 if (!acquired) {
                     return {
                         success: false,
@@ -120,11 +127,13 @@ export class FileReaderWriterBoltOn implements IBoltOn {
                 try {
                     // Ensure directory exists
                     const dir = path.dirname(absolutePath);
-                    if (!fs.existsSync(dir)) {
-                        fs.mkdirSync(dir, { recursive: true });
+                    try {
+                        await fs.promises.mkdir(dir, { recursive: true });
+                    } catch (e: any) {
+                        if (e.code !== 'EEXIST') throw e;
                     }
 
-                    fs.writeFileSync(absolutePath, newContent, 'utf8');
+                    await fs.promises.writeFile(absolutePath, newContent, 'utf8');
 
                     return {
                         success: true,
@@ -132,7 +141,7 @@ export class FileReaderWriterBoltOn implements IBoltOn {
                     };
                 } finally {
                     // Always release lock when done writing
-                    this._lockManager.releaseLock(absolutePath, taskId);
+                    await this._lockManager.releaseLock(absolutePath, taskId);
                 }
             }
 
