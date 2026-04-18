@@ -87,7 +87,12 @@ export function TacticalDashboard({
     });
   }, [thoughtStream]);
 
-  const initialNodes: Node[] = tasks.map((t, idx) => {
+  // ⚡ Bolt Performance Optimization:
+  // Wrapped initialNodes and initialEdges in useMemo.
+  // Passing derived structural object arrays directly to ReactFlow breaks referential equality on every render,
+  // causing heavy graph recalculations and re-renders when parent components re-render.
+  // Memoizing these arrays prevents this unnecessary CPU overhead.
+  const initialNodes: Node[] = useMemo(() => tasks.map((t, idx) => {
     const isLocked = mutexes.some(m => m.filepath.includes(t.title) || m.locked_by === t.assignee);
     // Hierarchical layout
     const x = 50 + (idx * 180);
@@ -104,16 +109,16 @@ export function TacticalDashboard({
       },
       className: isLocked ? 'node-locked' : ''
     };
-  });
+  }), [tasks, mutexes]);
 
-  const initialEdges: Edge[] = tasks.slice(1).map((t, idx) => ({
+  const initialEdges: Edge[] = useMemo(() => tasks.slice(1).map((t, idx) => ({
     id: `e-${tasks[idx].id}-${t.id}`,
     source: tasks[idx].id, target: t.id,
     animated: t.status !== 'completed',
     type: 'smoothstep',
     markerEnd: { type: MarkerType.ArrowClosed, color: '#6366f1' },
     style: { stroke: '#6366f1', strokeWidth: 2 }
-  }));
+  })), [tasks]);
 
   return (
     <div className="dashboard-layout">
