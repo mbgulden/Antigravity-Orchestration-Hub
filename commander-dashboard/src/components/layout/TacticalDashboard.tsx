@@ -87,33 +87,43 @@ export function TacticalDashboard({
     });
   }, [thoughtStream]);
 
-  const initialNodes: Node[] = tasks.map((t, idx) => {
-    const isLocked = mutexes.some(m => m.filepath.includes(t.title) || m.locked_by === t.assignee);
-    // Hierarchical layout
-    const x = 50 + (idx * 180);
-    const y = idx % 2 === 0 ? 50 : 150;
-    
-    return {
-      id: t.id,
-      position: { x, y },
-      data: { label: t.title },
-      style: {
-        background: isLocked ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0,0,0,0.4)', color: '#fff',
-        border: `1px solid ${isLocked ? '#ef4444' : (t.status === 'completed' ? '#10b981' : '#6366f1')}`,
-        borderRadius: '8px', padding: '10px'
-      },
-      className: isLocked ? 'node-locked' : ''
-    };
-  });
+  // ⚡ Bolt Optimization: Memoize ReactFlow structural nodes
+  // 🎯 Why: Prevents heavy graph recalculations and loss of referential equality on every parent re-render (e.g. from telemetry updates), preventing UI thread blocking.
+  // 📊 Impact: O(n) array mapping and object allocation is skipped on renders where `tasks` and `mutexes` don't change.
+  const initialNodes: Node[] = useMemo(() => {
+    return tasks.map((t, idx) => {
+      const isLocked = mutexes.some(m => m.filepath.includes(t.title) || m.locked_by === t.assignee);
+      // Hierarchical layout
+      const x = 50 + (idx * 180);
+      const y = idx % 2 === 0 ? 50 : 150;
 
-  const initialEdges: Edge[] = tasks.slice(1).map((t, idx) => ({
-    id: `e-${tasks[idx].id}-${t.id}`,
-    source: tasks[idx].id, target: t.id,
-    animated: t.status !== 'completed',
-    type: 'smoothstep',
-    markerEnd: { type: MarkerType.ArrowClosed, color: '#6366f1' },
-    style: { stroke: '#6366f1', strokeWidth: 2 }
-  }));
+      return {
+        id: t.id,
+        position: { x, y },
+        data: { label: t.title },
+        style: {
+          background: isLocked ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0,0,0,0.4)', color: '#fff',
+          border: `1px solid ${isLocked ? '#ef4444' : (t.status === 'completed' ? '#10b981' : '#6366f1')}`,
+          borderRadius: '8px', padding: '10px'
+        },
+        className: isLocked ? 'node-locked' : ''
+      };
+    });
+  }, [tasks, mutexes]);
+
+  // ⚡ Bolt Optimization: Memoize ReactFlow structural edges
+  // 🎯 Why: Preserves referential equality of edges array, avoiding unnecessary internal ReactFlow re-renders.
+  // 📊 Impact: Reduces garbage collection churn during high-frequency parent state changes.
+  const initialEdges: Edge[] = useMemo(() => {
+    return tasks.slice(1).map((t, idx) => ({
+      id: `e-${tasks[idx].id}-${t.id}`,
+      source: tasks[idx].id, target: t.id,
+      animated: t.status !== 'completed',
+      type: 'smoothstep',
+      markerEnd: { type: MarkerType.ArrowClosed, color: '#6366f1' },
+      style: { stroke: '#6366f1', strokeWidth: 2 }
+    }));
+  }, [tasks]);
 
   return (
     <div className="dashboard-layout">
