@@ -1214,12 +1214,12 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                 .then(r => r.json())
                 .then(data => {
                     const keysObj: Record<string, string> = {};
-                    data.forEach((row: any) => {
+                    data.forEach((row: { key: string; value: string }) => {
                         keysObj[row.key] = row.value;
                     });
                     setApiKeys(keysObj);
                 })
-                .catch(() => {});
+                .catch((e) => { console.error('Failed to load api keys', e); });
                 
             fetch(`${apiUrl}/api/settings/throttle`)
                 .then(r => r.json())
@@ -1228,12 +1228,12 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                     if (data.switch) setThrottleSwitch(data.switch);
                     if (data.cascade) setThrottleCascade(data.cascade.join(', '));
                 })
-                .catch(() => {});
+                .catch((e) => { console.error('Failed to load throttle settings', e); });
                 
             fetch(`${apiUrl}/api/dashboard/metrics`)
                 .then(r => r.json())
                 .then(data => {
-                    data.forEach((m:any) => {
+                    data.forEach((m: { key: string; value: string }) => {
                         if(m.key === 'TDD_MIN_COVERAGE') setTddCoverage(parseInt(m.value) || 85);
                         if(m.key === 'LINTER_STRICTNESS') setLinterStrictness(m.value || "Maximum");
                         if(m.key === 'VERIFICATION_CHECKLIST') setVerificationChecklist(m.value || "");

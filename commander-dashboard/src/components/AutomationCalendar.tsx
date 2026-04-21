@@ -46,6 +46,7 @@ export function AutomationCalendar() {
             const scrollPos = (currentHour * 60) - 100; // 60px per hour, offset
             gridRef.current.scrollTop = Math.max(0, scrollPos);
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

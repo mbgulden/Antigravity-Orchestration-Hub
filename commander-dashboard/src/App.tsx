@@ -73,7 +73,7 @@ function App() {
   useEffect(() => {
     if (isSettingsOpen) return;
     fetch(`${API_BASE}/api/config/keys`).then(r=>r.json()).then(data => {
-      const pat = data.find((d:any) => d.key === 'github_pat')?.value;
+      const pat = data.find((d: { key: string; value: string }) => d.key === 'github_pat')?.value;
       if(pat) {
         fetch('https://api.github.com/user/repos?per_page=100&sort=updated', {
           headers: {'Authorization': `Bearer ${pat}`}
@@ -138,7 +138,7 @@ function App() {
                     syncDashboard();
                     addToast("Vision Payload amended into Swarm Context", "success");
                 }
-            } catch(e) {}
+            } catch(e) { console.error('SSE Message Error', e); }
         };
         
         sse.onerror = () => {
