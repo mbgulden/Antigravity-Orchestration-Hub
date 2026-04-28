@@ -8,3 +8,6 @@
 ## 2024-04-13 - String Concatenation Performance
 **Learning:** Building large HTML blocks using repeated `+=` string concatenation inside loops creates many intermediate string objects, increasing memory pressure and garbage collection overhead in the V8 engine (used by VS Code/Electron).
 **Action:** Use `.map().join('')` to build strings from arrays, which allows the engine to pre-calculate the total size and perform a single allocation, improving both CPU and memory efficiency.
+## 2024-04-28 - ReactFlow Memoization
+**Learning:** Recreating large derived object arrays (like ReactFlow nodes and edges) on every parent re-render causes ReactFlow to continuously recalculate the graph layout, blocking the main thread during high-frequency telemetry updates.
+**Action:** Always wrap derived structural object arrays passed to ReactFlow components in `useMemo` with appropriate dependency arrays to preserve referential equality and prevent heavy graph recalculations.
