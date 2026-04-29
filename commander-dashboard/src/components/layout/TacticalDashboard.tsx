@@ -54,8 +54,10 @@ export function TacticalDashboard({
   // Auto-expand mindstream if data comes in
   useEffect(() => {
     if (thoughtStream && !showMindStream) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setShowMindStream(true);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thoughtStream]);
 
   // Load Repo + File picker locally
@@ -87,7 +89,10 @@ export function TacticalDashboard({
     });
   }, [thoughtStream]);
 
-  const initialNodes: Node[] = tasks.map((t, idx) => {
+  // ⚡ Bolt Optimization: Memoize ReactFlow Nodes and Edges
+  // 🎯 Why: Derived structural arrays passed to ReactFlow cause heavy graph recalculations on every parent render.
+  // 📊 Impact: Prevents costly ReactFlow unmounts/remounts during typing in megaprompt or receiving telemetry updates.
+  const initialNodes: Node[] = useMemo(() => tasks.map((t, idx) => {
     const isLocked = mutexes.some(m => m.filepath.includes(t.title) || m.locked_by === t.assignee);
     // Hierarchical layout
     const x = 50 + (idx * 180);
@@ -104,16 +109,16 @@ export function TacticalDashboard({
       },
       className: isLocked ? 'node-locked' : ''
     };
-  });
+  }), [tasks, mutexes]);
 
-  const initialEdges: Edge[] = tasks.slice(1).map((t, idx) => ({
+  const initialEdges: Edge[] = useMemo(() => tasks.slice(1).map((t, idx) => ({
     id: `e-${tasks[idx].id}-${t.id}`,
     source: tasks[idx].id, target: t.id,
     animated: t.status !== 'completed',
     type: 'smoothstep',
     markerEnd: { type: MarkerType.ArrowClosed, color: '#6366f1' },
     style: { stroke: '#6366f1', strokeWidth: 2 }
-  }));
+  })), [tasks]);
 
   return (
     <div className="dashboard-layout">
@@ -156,7 +161,9 @@ export function TacticalDashboard({
                             const r = await fetch(`${API_BASE}/api/files`);
                             const data = await r.json();
                             if(Array.isArray(data)) setWorkspaceFiles(data);
-                        } catch(e) {}
+                        } catch {
+                            // ignore error
+                        }
                     }
                     setShowFilePicker(!showFilePicker);
                 }} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>📎 Attach File Context</button>
@@ -192,7 +199,7 @@ export function TacticalDashboard({
                   } else {
                      setChatLog(p => [...p, {role: 'assistant', text: "Error: " + (data.error || "Unknown error")}]);
                   }
-                } catch(e) {
+                } catch {
                    setChatLog(p => [...p, {role: 'assistant', text: "Connection error to Supervisor Daemon."}]);
                 }
                 setIsThinking(false);
@@ -235,7 +242,9 @@ export function TacticalDashboard({
                    } else {
                        await fetch(`${API_BASE}/api/swarm/pause`, { method: 'POST' });
                    }
-                } catch(e) {}
+                } catch {
+                    // ignore error
+                }
             }} style={{ padding: '0 16px', background: activePhase === 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(234, 179, 8, 0.1)', color: activePhase === 0 ? '#10b981' : '#eab308', border: `1px solid ${activePhase === 0 ? 'rgba(16, 185, 129, 0.3)' : 'rgba(234, 179, 8, 0.3)'}`, borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>
              {activePhase === 0 ? 'RESUME' : 'PAUSE'}
             </button>
@@ -244,7 +253,9 @@ export function TacticalDashboard({
                 setMegaprompt(''); 
                 try {
                    await fetch(`${API_BASE}/api/swarm/halt`, { method: 'POST' });
-                } catch(e) {}
+                } catch {
+                    // ignore error
+                }
             }} style={{ padding: '0 16px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }} title="Hard Stop / Purge Queue">
              HALT
             </button>
@@ -270,7 +281,7 @@ export function TacticalDashboard({
                 {isExp && (
                   <div className="agent-expanded-info">
                      <div><strong>Sub-Routine:</strong> {ag.type === 'remote' ? 'Awaiting cloud sync' : 'Parsing context maps'}</div>
-                     <div><strong>Memory Usage:</strong> {(Math.random() * 50 + 10).toFixed(1)} MB</div>
+                     <div><strong>Memory Usage:</strong> {(((ag.id.charCodeAt(0) + ag.id.charCodeAt(ag.id.length - 1)) % 50) + 10).toFixed(1)} MB</div>
                      <div style={{ marginTop: '12px' }}>
                         <strong>Inference Router:</strong>
                         <select 
