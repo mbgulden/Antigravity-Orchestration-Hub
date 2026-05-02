@@ -87,7 +87,10 @@ export function TacticalDashboard({
     });
   }, [thoughtStream]);
 
-  const initialNodes: Node[] = tasks.map((t, idx) => {
+  // ⚡ Bolt Optimization: Wrap ReactFlow initialNodes and initialEdges in useMemo
+  // 🎯 Why: Prevents heavy recalculations and ReactFlow re-renders when parent telemetry updates cause a state change
+  // 📊 Impact: Substantially reduces CPU usage and memory allocation on high-frequency telemetry updates
+  const initialNodes: Node[] = useMemo(() => tasks.map((t, idx) => {
     const isLocked = mutexes.some(m => m.filepath.includes(t.title) || m.locked_by === t.assignee);
     // Hierarchical layout
     const x = 50 + (idx * 180);
@@ -104,16 +107,16 @@ export function TacticalDashboard({
       },
       className: isLocked ? 'node-locked' : ''
     };
-  });
+  }), [tasks, mutexes]);
 
-  const initialEdges: Edge[] = tasks.slice(1).map((t, idx) => ({
+  const initialEdges: Edge[] = useMemo(() => tasks.slice(1).map((t, idx) => ({
     id: `e-${tasks[idx].id}-${t.id}`,
     source: tasks[idx].id, target: t.id,
     animated: t.status !== 'completed',
     type: 'smoothstep',
     markerEnd: { type: MarkerType.ArrowClosed, color: '#6366f1' },
     style: { stroke: '#6366f1', strokeWidth: 2 }
-  }));
+  })), [tasks]);
 
   return (
     <div className="dashboard-layout">
