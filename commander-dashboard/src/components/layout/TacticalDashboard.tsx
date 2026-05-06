@@ -87,7 +87,10 @@ export function TacticalDashboard({
     });
   }, [thoughtStream]);
 
-  const initialNodes: Node[] = tasks.map((t, idx) => {
+  // ⚡ Bolt Optimization: Wrap initialNodes in useMemo
+  // 🎯 Why: Recreating the node array on every render breaks referential equality and causes ReactFlow to recalculate the graph layout constantly.
+  // 📊 Impact: Significantly reduces ReactFlow re-renders and CPU overhead during high-frequency telemetry/thought stream updates.
+  const initialNodes: Node[] = useMemo(() => tasks.map((t, idx) => {
     const isLocked = mutexes.some(m => m.filepath.includes(t.title) || m.locked_by === t.assignee);
     // Hierarchical layout
     const x = 50 + (idx * 180);
@@ -104,16 +107,19 @@ export function TacticalDashboard({
       },
       className: isLocked ? 'node-locked' : ''
     };
-  });
+  }), [tasks, mutexes]);
 
-  const initialEdges: Edge[] = tasks.slice(1).map((t, idx) => ({
+  // ⚡ Bolt Optimization: Wrap initialEdges in useMemo
+  // 🎯 Why: Recreating the edge array on every render breaks referential equality for ReactFlow edges.
+  // 📊 Impact: Prevents unnecessary edge unmounting/remounting and graph recalculation during dashboard updates.
+  const initialEdges: Edge[] = useMemo(() => tasks.slice(1).map((t, idx) => ({
     id: `e-${tasks[idx].id}-${t.id}`,
     source: tasks[idx].id, target: t.id,
     animated: t.status !== 'completed',
     type: 'smoothstep',
     markerEnd: { type: MarkerType.ArrowClosed, color: '#6366f1' },
     style: { stroke: '#6366f1', strokeWidth: 2 }
-  }));
+  })), [tasks]);
 
   return (
     <div className="dashboard-layout">
