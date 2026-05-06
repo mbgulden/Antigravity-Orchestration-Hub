@@ -107,7 +107,8 @@ while pgrep -f "$CODE_PATH" > /dev/null; do
 done
 "$CODE_PATH" "$WORKSPACE_PATH" --remote-debugging-port=9000 &
 `;
-            fs.writeFileSync(shPath, scriptContent.trim(), { mode: 0x777 });
+            // 🛡️ Sentinel Security Fix: Changed hex 0x777 (which evaluates to insecure octal 0o3567) to octal 0o700 for secure execution permissions.
+            fs.writeFileSync(shPath, scriptContent.trim(), { mode: 0o700 });
             const workspacePath = workspaceFolders[0].uri.fsPath;
             const child = cp.spawn('sh', ['-c', `nohup "${shPath}" "${execPath}" "${workspacePath}" > /dev/null 2>&1 &`], {
                 detached: true,
