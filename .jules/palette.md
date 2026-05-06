@@ -1,0 +1,3 @@
+## 2025-05-06 - Accessible Icon Buttons in Dashboard
+**Learning:** Found multiple instances of icon-only buttons across the Antigravity Hub components (`MegaStream.tsx`, `SettingsModal.tsx`, `TacticalDashboard.tsx`) that lacked accessible names (`aria-label`), severely limiting usability for screen reader users. The application relies heavily on Lucide icons for UI interactions without accompanying text.
+**Action:** Applied `aria-label` attributes globally to critical navigation and interaction buttons (e.g., closing modals/streams, removing attachments) to explicitly define their purpose, ensuring proper semantic accessibility without altering the visual design tokens. I must remember to check for icon-only buttons when evaluating new or existing features.
