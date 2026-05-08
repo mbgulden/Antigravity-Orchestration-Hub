@@ -1,6 +1,6 @@
 # Change Log
 
-All notable changes to the "Auto-Continue Plus Plus" extension will be documented in this file.
+All notable changes to the "Antigravity Orchestration Hub" extension will be documented in this file.
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
@@ -42,7 +42,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ## [1.1.0] - 2026-03-06
 
 ### Added
-- Architected and implemented a "Hard Contract" Multi-Agent Swarm system for Auto-Continue Plus Plus.
+- Architected and implemented a "Hard Contract" Multi-Agent Swarm system for Antigravity Orchestration Hub.
 - **SwarmLockManager**: Implemented Mutex file locking (`swarm_locks.json`) to prevent agent collisions.
 - **ContractManager**: Implemented strict boundaries restricting agents to specific directories.
 - **SwarmOrchestrator**: Added a new Swarm CLI tool and the ability to spawn parallel agents from a parsed megaprompt.
@@ -87,7 +87,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ## [1.0.0] - Initial Release
 
 ### Added
-- Initial release of Auto-Continue Plus Plus.
+- Initial release of Antigravity Orchestration Hub.
 - Features powerful auto-accept loop for terminal commands.
 - Implemented multi-tab agent tracking.
 - Added watchdog system to recover stuck agents.
