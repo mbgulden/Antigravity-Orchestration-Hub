@@ -8,3 +8,7 @@
 ## 2024-04-13 - String Concatenation Performance
 **Learning:** Building large HTML blocks using repeated `+=` string concatenation inside loops creates many intermediate string objects, increasing memory pressure and garbage collection overhead in the V8 engine (used by VS Code/Electron).
 **Action:** Use `.map().join('')` to build strings from arrays, which allows the engine to pre-calculate the total size and perform a single allocation, improving both CPU and memory efficiency.
+
+## 2026-04-16 - File Write Data Races in Swarm Mutex Logic
+**Learning:** In a multi-agent environment where file lock statuses are repeatedly evaluated, using fire-and-forget asynchronous promises to replace synchronous ones (e.g. `fs.promises.writeFile` without tracking) results in Extension Host event loop non-blocking but causes data corruption and race conditions as multiple agents overlap writes.
+**Action:** When replacing synchronous file operations with asynchronous ones in concurrency-critical components (like lock managers), always implement a sequential promise-based write queue to ensure data integrity while preserving non-blocking performance.
