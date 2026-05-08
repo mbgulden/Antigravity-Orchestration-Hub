@@ -62,6 +62,10 @@ export class ContextTracker {
     private _lastAgentActivityTime: number = 0;
     private _lastHumanWarningTime: number = 0;
 
+    // Batching & Debouncing
+    private _pendingTokens: number = 0;
+    private _flushTimeout: NodeJS.Timeout | null = null;
+
     constructor(stateManager: StateManager) {
         this._stateManager = stateManager;
 
@@ -196,15 +200,34 @@ export class ContextTracker {
     public registerTokensFromText(text: string): void {
         const addedTokens = estimateTokenCount(text);
 
-        this._currentTokenCount += addedTokens;
-
         if (addedTokens > 0) {
+            this._pendingTokens += addedTokens;
             this._lastTokenIncreaseTime = Date.now();
+
+            if (!this._flushTimeout) {
+                this._flushTimeout = setTimeout(() => this._flushTokens(), 2000);
+            }
         }
+    }
+
+    /**
+     * Flushes accumulated pending tokens, fires state changes, and persists I/O.
+     */
+    private _flushTokens(): void {
+        if (this._pendingTokens === 0) {
+            this._flushTimeout = null;
+            return;
+        }
+
+        const tokensToFlush = this._pendingTokens;
+        this._pendingTokens = 0;
+        this._flushTimeout = null;
+
+        this._currentTokenCount += tokensToFlush;
 
         // Push the new tokens into StateManager for long-term budget tracking
         const refreshWindowHours = this._billingMode === 'googleOneSubscription' ? this._refreshHours : 24;
-        this._stateManager.updateBudgetTokens(addedTokens, refreshWindowHours);
+        this._stateManager.updateBudgetTokens(tokensToFlush, refreshWindowHours);
 
         this._tokenHistory.push({ timestamp: Date.now(), tokens: this._currentTokenCount });
         const fifteenMinsAgo = Date.now() - (15 * 60 * 1000);
@@ -282,15 +305,23 @@ export class ContextTracker {
 
     public getBurnRate(): number {
         const fiveMinsAgo = Date.now() - (5 * 60 * 1000);
-        const dataPoints = this._tokenHistory.filter(pt => pt.timestamp >= fiveMinsAgo);
 
-        if (dataPoints.length < 2) return 0;
-        const startTokens = dataPoints[0].tokens;
-        const endTokens = dataPoints[dataPoints.length - 1].tokens;
+        let startIndex = -1;
+        for (let i = 0; i < this._tokenHistory.length; i++) {
+            if (this._tokenHistory[i].timestamp >= fiveMinsAgo) {
+                startIndex = i;
+                break;
+            }
+        }
+
+        if (startIndex === -1 || this._tokenHistory.length - startIndex < 2) return 0;
+
+        const startTokens = this._tokenHistory[startIndex].tokens;
+        const endTokens = this._tokenHistory[this._tokenHistory.length - 1].tokens;
         const deltaTokens = endTokens - startTokens;
         if (deltaTokens <= 0) return 0;
 
-        const timeSpanMs = dataPoints[dataPoints.length - 1].timestamp - dataPoints[0].timestamp;
+        const timeSpanMs = this._tokenHistory[this._tokenHistory.length - 1].timestamp - this._tokenHistory[startIndex].timestamp;
         const timeSpanMins = timeSpanMs / 1000 / 60;
         if (timeSpanMins === 0) return 0;
 
@@ -377,6 +408,10 @@ export class ContextTracker {
     }
 
     public dispose(): void {
+        if (this._flushTimeout) {
+            clearTimeout(this._flushTimeout);
+            this._flushTimeout = null;
+        }
         if (this._heartbeatTimer) {
             clearInterval(this._heartbeatTimer);
             this._heartbeatTimer = null;
