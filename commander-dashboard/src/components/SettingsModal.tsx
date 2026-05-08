@@ -1188,9 +1188,11 @@ export default function SettingsModal({ isOpen, onClose, apiUrl }: SettingsModal
     const [isActive, setIsActive] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
-    const [githubKey, setGithubKey] = useState("");
-    const [julesApiKey, setJulesApiKey] = useState("");
-    const [geminiApiKey, setGeminiApiKey] = useState("");
+    
+    // Direct Dashboard API Key Inputs (dual-save path)
+    const [githubToken, setGithubToken] = useState('');
+    const [julesKey, setJulesKey] = useState('');
+    const [geminiKey, setGeminiKey] = useState('');
     
     // Dashboard Metrics
     const [tddCoverage, setTddCoverage] = useState(85);
@@ -1214,9 +1216,6 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                     const keysObj: Record<string, string> = {};
                     data.forEach((row: any) => {
                         keysObj[row.key] = row.value;
-                        if (row.key === 'github_pat') setGithubKey(row.value);
-                        if (row.key === 'jules_api_key') setJulesApiKey(row.value);
-                        if (row.key === 'gemini_api_key') setGeminiApiKey(row.value);
                     });
                     setApiKeys(keysObj);
                 })
@@ -1255,18 +1254,6 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ payload: commands })
             });
-
-            if (githubKey || julesApiKey || geminiApiKey) {
-                await fetch(`${apiUrl}/api/config/keys`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ keys: { 
-                        github_pat: githubKey,
-                        jules_api_key: julesApiKey,
-                        gemini_api_key: geminiApiKey 
-                    } })
-                });
-            }
             
             await fetch(`${apiUrl}/api/dashboard/metrics`, {
                 method: 'POST',
@@ -1288,7 +1275,23 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                     cascade: cascadeArray
                 })
             });
-            // Show short indicator
+            
+            // Persist API keys directly via the dual-save endpoint.
+            // Only sends non-empty values to avoid overwriting existing keys with blanks.
+            const directKeyPayload: Record<string, string> = {};
+            if (githubToken.trim()) directKeyPayload['github_pat'] = githubToken.trim();
+            if (julesKey.trim()) directKeyPayload['jules_api_key'] = julesKey.trim();
+            if (geminiKey.trim()) directKeyPayload['gemini_api_key'] = geminiKey.trim();
+            
+            if (Object.keys(directKeyPayload).length > 0) {
+                await fetch(`${apiUrl}/api/config/keys/direct`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(directKeyPayload)
+                });
+            }
+
+            // Show short indicator then close
             setTimeout(() => {
                 setIsSaving(false);
                 onClose();
@@ -1337,6 +1340,14 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                                 <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>autoContinue.geminiApiKey</span>
                                 <span style={{ fontSize: '12px', color: 'var(--success)', fontFamily: 'monospace' }}>{apiKeys['autoContinue.geminiApiKey'] || 'Fetching...'}</span>
                             </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>autoContinue.githubApiKey</span>
+                                <span style={{ fontSize: '12px', color: 'var(--success)', fontFamily: 'monospace' }}>{apiKeys['autoContinue.githubApiKey'] || 'Fetching...'}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>autoContinue.julesApiKey</span>
+                                <span style={{ fontSize: '12px', color: 'var(--success)', fontFamily: 'monospace' }}>{apiKeys['autoContinue.julesApiKey'] || 'Fetching...'}</span>
+                            </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                                 <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>cline.apiKey</span>
                                 <span style={{ fontSize: '12px', color: 'var(--success)', fontFamily: 'monospace' }}>{apiKeys['cline.apiKey'] || 'Fetching...'}</span>
@@ -1349,47 +1360,54 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                         </div>
                     </div>
 
-                    <div className="setting-row">
-                        <div style={{ width: '100%' }}>
-                            <label className="setting-title">GitHub API Key (Personal Access Token)</label>
-                            <p className="setting-desc">Activates Jules Cloud Review & imports user repositories.</p>
-                            <input 
-                                type="password" 
+                    {/* Direct Dashboard API Key Inputs */}
+                    <div style={{ marginTop: '24px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '16px' }}>
+                        <div className="setting-row" style={{ flexDirection: 'column', gap: '8px' }}>
+                            <div>
+                                <label className="setting-title">GitHub API Key (Personal Access Token)</label>
+                                <p className="setting-desc">Activates Jules Cloud Review &amp; imports user repositories.</p>
+                            </div>
+                            <input
+                                type="password"
+                                placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                                value={githubToken}
+                                onChange={e => setGithubToken(e.target.value)}
                                 className="settings-textarea"
-                                placeholder="ghp_xxxxxxxxxxxxxxxxxxx"
-                                style={{ width: '100%', padding: '8px', marginTop: '8px', height: '40px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--border-color)', borderRadius: '4px' }}
-                                value={githubKey} 
-                                onChange={(e) => setGithubKey(e.target.value)} 
+                                style={{ width: '100%', padding: '10px 12px', height: '40px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--border-color)', borderRadius: '8px', fontFamily: 'monospace', fontSize: '13px' }}
                             />
                         </div>
                     </div>
 
-                    <div className="setting-row">
-                        <div style={{ width: '100%' }}>
-                            <label className="setting-title">Jules API Key (REST Authentication)</label>
-                            <p className="setting-desc">Required to natively spawn Jules directly via `https://jules.googleapis.com` without relying on indirect PR webhooks.</p>
-                            <input 
-                                type="password" 
-                                className="settings-textarea"
+                    <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '16px' }}>
+                        <div className="setting-row" style={{ flexDirection: 'column', gap: '8px' }}>
+                            <div>
+                                <label className="setting-title">Jules API Key (REST Authentication)</label>
+                                <p className="setting-desc">Required to natively spawn Jules directly via `https://jules.googleapis.com` without relying on indirect PR webhooks.</p>
+                            </div>
+                            <input
+                                type="password"
                                 placeholder="AIzaSy..."
-                                style={{ width: '100%', padding: '8px', marginTop: '8px', height: '40px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--border-color)', borderRadius: '4px' }}
-                                value={julesApiKey} 
-                                onChange={(e) => setJulesApiKey(e.target.value)} 
+                                value={julesKey}
+                                onChange={e => setJulesKey(e.target.value)}
+                                className="settings-textarea"
+                                style={{ width: '100%', padding: '10px 12px', height: '40px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--border-color)', borderRadius: '8px', fontFamily: 'monospace', fontSize: '13px' }}
                             />
                         </div>
                     </div>
 
-                    <div className="setting-row">
-                        <div style={{ width: '100%' }}>
-                            <label className="setting-title">Gemini API Key (Dashboard Chat & Swarm Inference)</label>
-                            <p className="setting-desc">Required to power the frontend "AI Architect" chat and general text-based Swarm iteration inferences.</p>
-                            <input 
-                                type="password" 
-                                className="settings-textarea"
+                    <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '16px' }}>
+                        <div className="setting-row" style={{ flexDirection: 'column', gap: '8px' }}>
+                            <div>
+                                <label className="setting-title">Gemini API Key (Dashboard Chat &amp; Swarm Inference)</label>
+                                <p className="setting-desc">Required to power the frontend "AI Architect" chat and general text-based Swarm iteration inferences.</p>
+                            </div>
+                            <input
+                                type="password"
                                 placeholder="AIzaSy..."
-                                style={{ width: '100%', padding: '8px', marginTop: '8px', height: '40px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--border-color)', borderRadius: '4px' }}
-                                value={geminiApiKey} 
-                                onChange={(e) => setGeminiApiKey(e.target.value)} 
+                                value={geminiKey}
+                                onChange={e => setGeminiKey(e.target.value)}
+                                className="settings-textarea"
+                                style={{ width: '100%', padding: '10px 12px', height: '40px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--border-color)', borderRadius: '8px', fontFamily: 'monospace', fontSize: '13px' }}
                             />
                         </div>
                     </div>

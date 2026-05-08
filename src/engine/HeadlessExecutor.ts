@@ -1,10 +1,14 @@
 import * as vscode from 'vscode';
 import * as https from 'https';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AgentContract, ContractManager } from './ContractManager';
 import { BoltOnRegistry } from '../boltons/BoltOnRegistry';
 import { BudgetManager } from './BudgetManager';
 import { ZeroTrustValidator } from '../security/ZeroTrustValidator';
 import { DashboardWebview } from '../ui/DashboardWebview';
+import { TelemetryRouter } from '../loggers/TelemetryRouter';
+import { ExecutionNodeState, StandardStateMessage } from './StandardStateSchema';
 
 export class HeadlessExecutor {
     constructor(
@@ -25,7 +29,10 @@ export class HeadlessExecutor {
     }
 
     public async execute(contract: AgentContract): Promise<void> {
-        console.log(`[Headless API] Starting Swarm Worker: ${contract.role} (${contract.threadId})`);
+        TelemetryRouter.routeEvent(contract.threadId, {
+            level: 'info',
+            message: `[Headless API] Starting Swarm Worker: ${contract.role}`
+        });
         this._broadcastStream(contract.threadId, contract.role, 'Started Headless AI Agent.');
 
         const config = vscode.workspace.getConfiguration('autoContinue');
@@ -43,7 +50,7 @@ export class HeadlessExecutor {
 
         // Map BoltOns to Gemini Tools
         const allBoltOns = this._boltOnRegistry.getAll();
-        const geminiTools = [{
+        const geminiTools: any[] = [{
             functionDeclarations: allBoltOns.map(boltOn => {
                 let schema;
                 if (boltOn.id === 'file_reader_writer') {
@@ -67,6 +74,21 @@ export class HeadlessExecutor {
                 };
             })
         }];
+
+        geminiTools[0].functionDeclarations.push({
+            name: "read_knowledge_document",
+            description: "Reads a specific architectural blueprint or SOP from the knowledge index. Do not guess paths; only use relative paths exactingly listed in your Knowledge Index.",
+            parameters: {
+                type: "OBJECT",
+                properties: {
+                    path: {
+                        type: "STRING",
+                        description: "The exact relativePath from the Knowledge Index."
+                    }
+                },
+                required: ["path"]
+            }
+        });
 
         const modelsToTry = [
             'gemini-3.1-pro-preview',
@@ -158,12 +180,22 @@ export class HeadlessExecutor {
             }
 
             if (!success || !modelResponse) {
-                console.error(`[Headless API] Swarm Thread ${contract.threadId} failed: All fallback models exhausted.`);
+                TelemetryRouter.bubbleCritical(contract.threadId, `Swarm Thread failed: All fallback models exhausted.`);
                 vscode.window.showErrorMessage(`[Headless API] Swarm Worker ${contract.role} failed: All API fallback models exhausted.`);
                 break;
             }
 
             history.push(modelResponse);
+
+            let msgText = '';
+            for (const p of modelResponse.parts) {
+                if (p.text) msgText += p.text;
+            }
+
+            TelemetryRouter.routeEvent(contract.threadId, {
+                level: 'info',
+                message: `[Model Response]: ${msgText.substring(0, 500)}${msgText.length > 500 ? '...' : ''}`
+            });
 
             let hasFunctionCall = false;
             let taskComplete = false;
@@ -179,6 +211,29 @@ export class HeadlessExecutor {
                     this._broadcastStream(contract.threadId, contract.role, `Executing tool: ${call.name}`);
 
                     try {
+                        if (call.name === 'read_knowledge_document') {
+                            const workspaceRoot = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+                            if (!workspaceRoot) throw new Error("No active workspace to read knowledge document.");
+                            const requestedPath = path.join(workspaceRoot, call.args.path);
+                            
+                            // Prevent traversal outside workspace
+                            if (!requestedPath.startsWith(workspaceRoot)) {
+                                throw new Error("Invalid path traversal attempt.");
+                            }
+
+                            const result = fs.readFileSync(requestedPath, 'utf8');
+                            history.push({
+                                role: "function",
+                                parts: [{
+                                    functionResponse: {
+                                        name: call.name,
+                                        response: { name: call.name, content: { success: true, text: result } }
+                                    }
+                                }]
+                            });
+                            continue;
+                        }
+
                         const boltOn = this._boltOnRegistry.get(call.name);
 
                         let relevantFiles: string[] = [];
@@ -240,12 +295,12 @@ export class HeadlessExecutor {
             }
 
             if (taskComplete || !hasFunctionCall) {
-                console.log(`[Headless API] Agent ${contract.role} finished its task.`);
+                TelemetryRouter.routeEvent(contract.threadId, { level: 'info', message: `[Headless API] Agent ${contract.role} finished its task.` });
                 break;
             }
         }
 
-        console.log(`[Headless API] Completed Swarm Worker: ${contract.role} (${contract.threadId})`);
+        TelemetryRouter.routeEvent(contract.threadId, { level: 'info', message: `[Headless API] Completed Swarm Worker: ${contract.role}` });
 
         // Clean up contract
         this._contractManager.resolveContract(contract.threadId);

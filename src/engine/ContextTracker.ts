@@ -263,7 +263,12 @@ export class ContextTracker {
         return Math.min(percentage, 1.0);
     }
 
-    public getEstimatedTokens(): number {
+    /**
+     * Returns the current estimated token count for this session.
+     * Read-only accessor — does not mutate internal state.
+     * Used by OrchestratorAgent to feed token burn data into SessionTracker.
+     */
+    public getCurrentTokenCount(): number {
         return this._currentTokenCount;
     }
 
