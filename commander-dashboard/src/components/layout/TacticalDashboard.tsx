@@ -270,7 +270,7 @@ export function TacticalDashboard({
                 {isExp && (
                   <div className="agent-expanded-info">
                      <div><strong>Sub-Routine:</strong> {ag.type === 'remote' ? 'Awaiting cloud sync' : 'Parsing context maps'}</div>
-                     <div><strong>Memory Usage:</strong> {(Math.random() * 50 + 10).toFixed(1)} MB</div>
+                     <div><strong>Memory Usage:</strong> {(ag.id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % 50 + 10).toFixed(1)} MB</div>
                      <div style={{ marginTop: '12px' }}>
                         <strong>Inference Router:</strong>
                         <select 
@@ -356,7 +356,7 @@ export function TacticalDashboard({
            <div style={{position: 'fixed', bottom: 20, right: 350, width: 400, height: 300, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(10px)', border: '1px solid var(--accent-primary)', borderRadius: 12, padding: 12, zIndex: 9999, overflow: 'auto', display: 'flex', flexDirection: 'column'}}>
                <div style={{display:'flex', justifyContent:'space-between', marginBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 4}}>
                   <span style={{fontSize: 12, fontWeight: 'bold', color: 'var(--accent-primary)'}}>Antigravity Live Stream (CDP)</span>
-                  <button onClick={() => setShowMindStream(false)} style={{background:'transparent', border:'none', color:'white', cursor:'pointer'}}>&times;</button>
+                  <button aria-label="Close mind stream" onClick={() => setShowMindStream(false)} style={{background:'transparent', border:'none', color:'white', cursor:'pointer'}}>&times;</button>
                </div>
                <div style={{flex: 1, whiteSpace:'pre-wrap', fontSize: 11, color: '#bbb', overflowY: 'auto', fontFamily: 'monospace'}}>
                    {formattedThoughtStream}

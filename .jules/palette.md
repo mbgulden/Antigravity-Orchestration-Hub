@@ -1,0 +1,3 @@
+## 2024-05-30 - Pure UI Derivation for Telemetry Mocks
+**Learning:** React lint rules strongly enforce component purity (react-hooks/purity) which disallows `Math.random()` inside render cycles. In dashboards that mock real-time telemetry (like Swarm stats) without backend hooks, trying to use random numbers for visual variation causes cascading render issues and lint failures.
+**Action:** Always derive deterministic mock values from stable unique identifiers in the payload (like hashing a string `ag.id` to a charcode sum modulo bounds). This gives the illusion of variation without violating React purity constraints.
