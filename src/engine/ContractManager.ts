@@ -223,30 +223,3 @@ export class ContractManager {
 
         return prompt;
     }
-
-    /**
-     * Retrieves all active contracts for worker agents.
-     */
-    public getAllContracts(): AgentContract[] {
-        const dir = this._getContractsDirPath();
-        if (!dir || !fs.existsSync(dir)) return [];
-
-        const contracts: AgentContract[] = [];
-        try {
-            const files = fs.readdirSync(dir);
-            for (const file of files) {
-                if (file.endsWith('.json')) {
-                    try {
-                        const content = fs.readFileSync(path.join(dir, file), 'utf8');
-                        contracts.push(JSON.parse(content) as AgentContract);
-                    } catch (e) {
-                        console.error(`[ContractManager] Failed to parse contract ${file}`, e);
-                    }
-                }
-            }
-        } catch (e) {
-            console.error(`[ContractManager] Failed to read contracts directory`, e);
-        }
-        return contracts;
-    }
-}

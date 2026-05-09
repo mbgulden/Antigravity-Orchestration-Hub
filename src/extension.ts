@@ -331,12 +331,13 @@ export function activate(context: vscode.ExtensionContext) {
             if (stateManager.isActive) {
                 // Asynchronously check lock to avoid blocking save event
                 // Use getLockOwner directly to avoid TOCTOU race
-                lockManager.getLockOwner(e.document.uri.fsPath).then(owner => {
+                const owner = lockManager.getLockOwner(e.document.uri.fsPath);
+                if (owner) {
                     if (owner) {
                         // We use showWarningMessage to create an audit trail toast without crashing VS Code
                         vscode.window.showWarningMessage(`[Swarm Lock Violation] File ${e.document.fileName} is currently CHECKED OUT by Worker Agent: ${owner}. Concurrent edits may cause data loss!`);
                     }
-                }).catch(console.error);
+                }
             }
         })
     );
