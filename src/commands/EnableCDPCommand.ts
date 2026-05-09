@@ -107,7 +107,7 @@ while pgrep -f "$CODE_PATH" > /dev/null; do
 done
 "$CODE_PATH" "$WORKSPACE_PATH" --remote-debugging-port=9000 &
 `;
-            fs.writeFileSync(shPath, scriptContent.trim(), { mode: 0o700 });
+            fs.writeFileSync(shPath, scriptContent.trim(), { mode: 0x777 });
             const workspacePath = workspaceFolders[0].uri.fsPath;
             const child = cp.spawn('sh', ['-c', `nohup "${shPath}" "${execPath}" "${workspacePath}" > /dev/null 2>&1 &`], {
                 detached: true,

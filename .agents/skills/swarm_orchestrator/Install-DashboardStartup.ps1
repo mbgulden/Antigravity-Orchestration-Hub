@@ -1,7 +1,7 @@
 # Install-DashboardStartup.ps1
 # Creates a silent startup script for the Swarm Commander Dashboard and Supervisor Daemon
 
-$workspaceDir = "C:\Users\mbgul\Dropbox\Workshop\Antigravity Orchestration Hub"
+$workspaceDir = [System.IO.Path]::GetFullPath("$PSScriptRoot\..\..\..")
 $startupFolder = [Environment]::GetFolderPath("Startup")
 $vbsPath = "$startupFolder\Start-SwarmCommander.vbs"
 
