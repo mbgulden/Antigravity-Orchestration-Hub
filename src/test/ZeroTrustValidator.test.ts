@@ -12,14 +12,14 @@ suite('ZeroTrustValidator Unit Tests', () => {
     });
 
     test('validateExecutionStart throws if state is null', () => {
-        const mockBoltOn = { id: 'test-bolt' } as IBoltOn;
+        const mockBoltOn = { id: 'test-bolt' } as unknown as IBoltOn;
         assert.throws(() => {
             validator.validateExecutionStart(mockBoltOn, null as any);
         }, /Received null or undefined state/);
     });
 
     test('validateExecutionStart throws if taskId is missing', () => {
-        const mockBoltOn = { id: 'test-bolt' } as IBoltOn;
+        const mockBoltOn = { id: 'test-bolt' } as unknown as IBoltOn;
         const invalidState = { taskId: '' } as AgentTaskState;
         assert.throws(() => {
             validator.validateExecutionStart(mockBoltOn, invalidState);
@@ -32,7 +32,7 @@ suite('ZeroTrustValidator Unit Tests', () => {
             validatePreConditions: (state: AgentTaskState) => {
                 throw new Error('Custom pre-condition failure');
             }
-        } as IBoltOn;
+        } as unknown as IBoltOn;
         const state = { taskId: 'task-123' } as AgentTaskState;
         assert.throws(() => {
             validator.validateExecutionStart(mockBoltOn, state);
