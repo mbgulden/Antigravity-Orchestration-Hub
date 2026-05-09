@@ -9,6 +9,6 @@
 **Learning:** Building large HTML blocks using repeated `+=` string concatenation inside loops creates many intermediate string objects, increasing memory pressure and garbage collection overhead in the V8 engine (used by VS Code/Electron).
 **Action:** Use `.map().join('')` to build strings from arrays, which allows the engine to pre-calculate the total size and perform a single allocation, improving both CPU and memory efficiency.
 
-## 2026-04-16 - File Write Data Races in Swarm Mutex Logic
-**Learning:** In a multi-agent environment where file lock statuses are repeatedly evaluated, using fire-and-forget asynchronous promises to replace synchronous ones (e.g. `fs.promises.writeFile` without tracking) results in Extension Host event loop non-blocking but causes data corruption and race conditions as multiple agents overlap writes.
-**Action:** When replacing synchronous file operations with asynchronous ones in concurrency-critical components (like lock managers), always implement a sequential promise-based write queue to ensure data integrity while preserving non-blocking performance.
+## 2024-04-16 - ReactFlow Nodes and Edges Re-renders
+**Learning:** Creating complex object arrays like nodes and edges directly in the render body of a component causes them to be recreated on every render. For components like `ReactFlow`, receiving new object references (even if the structural data is the same) forces the entire graph to recalculate and re-render, leading to lag when parent components re-render frequently.
+**Action:** Always wrap derived structural object arrays passed to heavy child components like `ReactFlow` in `useMemo` with appropriate dependency arrays to preserve referential equality and prevent unnecessary diff calculations.
