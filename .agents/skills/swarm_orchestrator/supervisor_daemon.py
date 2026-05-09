@@ -34,7 +34,7 @@ from auto_throttle import (
     get_throttle_config
 )
 
-WORKSPACE_DIR = r"C:\Users\mbgul\Dropbox\Workshop\Antigravity Orchestration Hub"
+WORKSPACE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 ARTIFACTS_DIR = os.path.join(WORKSPACE_DIR, ".agents", "artifacts")
 DB_PATH = os.path.join(
     WORKSPACE_DIR, ".agents", "skills", "swarm_orchestrator", "swarm_state.db"
