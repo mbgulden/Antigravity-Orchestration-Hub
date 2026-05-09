@@ -84,7 +84,7 @@ export class DashboardWebview {
 
         // Fetch new global agent lists
         const activeSessions = LineageManager.getActiveSessions();
-        const globalConversations = LineageManager.getGlobalConversations();
+        const globalConversations = await LineageManager.getGlobalConversations();
 
         // Grab new token metrics for the local session only
         const burnRate = contextTracker.getBurnRate();
