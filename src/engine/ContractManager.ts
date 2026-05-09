@@ -222,4 +222,4 @@ export class ContractManager {
         prompt += `[END OVERRIDE]\n`;
 
         return prompt;
-    }
+    }}
