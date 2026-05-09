@@ -12,30 +12,50 @@ export class LocalExecutor {
     public async execute(contract: AgentContract): Promise<void> {
         console.log(`[Local AI] Starting Swarm Worker: ${contract.role} (${contract.threadId})`);
 
-        let history: any[] = [{ role: "user", parts: [{ text: "Begin execution." }] }];
+        const systemPrompt = `You are a specialized Swarm Agent with the role: ${contract.role}.
+Your goal is to complete the assigned task through reasoning and text output. 
+Think step-by-step. 
+If you determine that the task is fully complete, you MUST output the exact string: [TASK_COMPLETE] on its own line to signal termination.`;
+
+        let history: any[] = [{ role: "user", parts: [{ text: `Task Description: ${contract.taskDescription}` }] }];
         let maxIterations = 8;
         let iteration = 0;
 
-        // MVP Placeholder: Simulate work loop with auto-summary
         while (iteration < maxIterations) {
             iteration++;
 
-            // Mock Tracking - Every iter adds 1500 tokens of "context"
-            const simulatedTokens = 1500;
-            this._budgetManager.recordLocalContextAddition(contract.threadId, simulatedTokens);
-
-            if (this._budgetManager.isLocalContextCritical(contract.threadId)) {
-                console.log(`[Local AI] Context Window critical for ${contract.role}. Triggering Auto-Summary.`);
-                vscode.window.showInformationMessage(`[Local AI] Context Window critical for ${contract.role}. Auto-Summarizing to prevent hallucinations...`);
+            const userPrompt = `History of steps so far:\n${JSON.stringify(history, null, 2)}\n\nAnalyze the history and take the next step towards completing the task. Remember to output [TASK_COMPLETE] if finished.`;
+            
+            console.log(`[Local AI] Worker ${contract.role} thinking (Iteration ${iteration})...`);
+            
+            try {
+                const responseStr = await ModelRouter.chat(systemPrompt, userPrompt);
                 
-                await this._autoSummarizeAndReset(history, contract);
-                continue;
-            }
+                // Track real approximate tokens
+                const estimatedTokens = Math.ceil((userPrompt.length + responseStr.length) / 4);
+                this._budgetManager.recordLocalContextAddition(contract.threadId, estimatedTokens);
 
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            // Let's pretend it finishes on iter 3
-            if (iteration >= 3) {
-                break;
+                history.push({ role: "assistant", parts: [{ text: responseStr }] });
+
+                if (responseStr.includes('[TASK_COMPLETE]')) {
+                    console.log(`[Local AI] Worker ${contract.role} detected completion signal.`);
+                    break;
+                }
+
+                if (this._budgetManager.isLocalContextCritical(contract.threadId)) {
+                    console.log(`[Local AI] Context Window critical for ${contract.role}. Triggering Auto-Summary.`);
+                    vscode.window.showInformationMessage(`[Local AI] Context Window critical for ${contract.role}. Auto-Summarizing to prevent hallucinations...`);
+                    
+                    await this._autoSummarizeAndReset(history, contract);
+                } else {
+                    history.push({ role: "user", parts: [{ text: "Please continue with the next logical step." }] });
+                }
+
+            } catch (error: any) {
+                console.error(`[Local AI] Worker ${contract.role} encountered an error: ${error.message}`);
+                history.push({ role: "system", parts: [{ text: `Error encountered: ${error.message}. Please adjust your strategy and retry.` }] });
+                // Prevent tight failure loop
+                await new Promise(resolve => setTimeout(resolve, 2000));
             }
         }
 

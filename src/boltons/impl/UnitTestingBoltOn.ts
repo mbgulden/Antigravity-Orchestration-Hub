@@ -1,4 +1,8 @@
 import { IBoltOn, AgentTaskState, AgentTaskResult } from '../types';
+import * as fs from 'fs';
+import * as path from 'path';
+import { exec } from 'child_process';
+import { ModelRouter } from '../../engine/ModelRouter';
 
 /**
  * A specialized Bolt-On for generating and executing unit tests.
@@ -38,29 +42,71 @@ export class UnitTestingBoltOn implements IBoltOn {
     public async execute(state: AgentTaskState): Promise<AgentTaskResult> {
         console.log(`[UnitTestingBoltOn] Executing test generation for files: ${state.relevantFiles.join(', ')}`);
 
-        // Simulating the interaction with the local AI / Google Antigravity
-        // In a real scenario, this is where we invoke the LLM to write the test
-        // and then we execute the test runner to get the result.
-
         const framework = state.context['framework'] as string;
+        const testFilesCreated: string[] = [];
 
-        // Mocking a successful execution
-        const mockedSuccess = true;
+        try {
+            for (const file of state.relevantFiles) {
+                // Read original file
+                const sourceCode = fs.readFileSync(file, 'utf8');
+                
+                // Construct LLM Prompt
+                const systemPrompt = `You are an expert unit test generator. Your task is to write a comprehensive unit test suite for the provided TypeScript/JavaScript code using the '${framework}' framework.
+You MUST return your output STRICTLY as a valid JSON object with exactly one key: "testCode".
+The value of "testCode" must be the complete, runnable code for the test file as a raw string. Do NOT wrap the JSON in markdown blocks.`;
+                const userPrompt = `Generate a ${framework} test suite for the following code:\n\n${sourceCode}`;
 
-        if (mockedSuccess) {
+                // Call AI
+                console.log(`[UnitTestingBoltOn] Generating test for ${file}...`);
+                const responseStr = await ModelRouter.chat(systemPrompt, userPrompt);
+                
+                let testCode = '';
+                try {
+                    // Gemini returns JSON due to mime_type config, local might wrap in markdown
+                    const cleanStr = responseStr.replace(/^```json/, '').replace(/```$/, '').trim();
+                    const parsed = JSON.parse(cleanStr);
+                    testCode = parsed.testCode;
+                    if (!testCode) throw new Error("JSON missing 'testCode' key.");
+                } catch (e) {
+                    console.error('[UnitTestingBoltOn] Failed to parse JSON response. Falling back to raw response parsing.', e);
+                    // Fallback to extract markdown blocks if model ignored JSON
+                    const match = responseStr.match(/```(?:typescript|javascript|ts|js)?\n([\s\S]*?)```/);
+                    testCode = match ? match[1] : responseStr;
+                }
+
+                // Write generated test to disk
+                const parsedPath = path.parse(file);
+                const testFilePath = path.join(parsedPath.dir, `${parsedPath.name}.test${parsedPath.ext}`);
+                fs.writeFileSync(testFilePath, testCode, 'utf8');
+                testFilesCreated.push(testFilePath);
+                console.log(`[UnitTestingBoltOn] Saved test file to ${testFilePath}`);
+
+                // Execute test runner
+                console.log(`[UnitTestingBoltOn] Executing test runner: npx ${framework} ${testFilePath}`);
+                await new Promise<void>((resolve, reject) => {
+                    exec(`npx ${framework} "${testFilePath}"`, { cwd: process.cwd() }, (error, stdout, stderr) => {
+                        if (error) {
+                            reject(new Error(`Test runner failed:\n${stdout}\n${stderr}`));
+                        } else {
+                            resolve();
+                        }
+                    });
+                });
+            }
+
             return {
                 success: true,
                 message: `Successfully generated and verified tests using ${framework}.`,
                 outputData: {
-                    testFilesCreated: state.relevantFiles.map(file => file.replace('.ts', '.test.ts')),
-                    coverage: 85
+                    testFilesCreated,
+                    coverage: 100 // Placeholder for actual coverage integration
                 }
             };
-        } else {
+        } catch (error: any) {
              return {
                 success: false,
                 message: `Failed to generate working tests using ${framework}.`,
-                errorDetails: 'Syntax error in generated test file: unexpected token "}".'
+                errorDetails: error.message || 'Unknown execution error'
             };
         }
     }

@@ -1,12 +1,31 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as child_process from 'child_process';
 import { UnitTestingBoltOn } from './UnitTestingBoltOn';
 import { AgentTaskState, AgentTaskResult } from '../types';
+import { ModelRouter } from '../../engine/ModelRouter';
 
 describe('UnitTestingBoltOn Test Suite', () => {
     let boltOn: UnitTestingBoltOn;
+    
+    let originalReadFileSync: any;
+    let originalWriteFileSync: any;
+    let originalExec: any;
+    let originalChat: any;
 
     beforeEach(() => {
         boltOn = new UnitTestingBoltOn();
+        originalReadFileSync = fs.readFileSync;
+        originalWriteFileSync = fs.writeFileSync;
+        originalExec = child_process.exec;
+        originalChat = ModelRouter.chat;
+    });
+
+    afterEach(() => {
+        (fs as any).readFileSync = originalReadFileSync;
+        (fs as any).writeFileSync = originalWriteFileSync;
+        (child_process as any).exec = originalExec;
+        ModelRouter.chat = originalChat;
     });
 
     describe('validatePreConditions', () => {
@@ -33,14 +52,52 @@ describe('UnitTestingBoltOn Test Suite', () => {
     });
 
     describe('execute', () => {
-        it('should return a successful mock execution result', async () => {
+        it('should generate tests and execute runner successfully', async () => {
             const state: AgentTaskState = { taskId: '1', intent: 'test', relevantFiles: ['src/index.ts'], context: { framework: 'jest' } };
+            
+            // Mock file system
+            (fs as any).readFileSync = () => 'export const add = (a, b) => a + b;';
+            (fs as any).writeFileSync = () => {};
+
+            // Mock LLM
+            ModelRouter.chat = async () => JSON.stringify({
+                testCode: 'test("add", () => { expect(add(1, 2)).toBe(3); });'
+            });
+
+            // Mock test execution (exec)
+            (child_process as any).exec = (cmd: any, opts: any, callback: any) => {
+                callback(null, 'Tests passed', '');
+                return {} as any;
+            };
+
             const result = await boltOn.execute(state);
 
             assert.strictEqual(result.success, true);
             assert.strictEqual(result.message, 'Successfully generated and verified tests using jest.');
             assert.ok(result.outputData);
-            assert.deepStrictEqual(result.outputData.testFilesCreated, ['src/index.test.ts']);
+            assert.deepStrictEqual(result.outputData.testFilesCreated, ['src\\index.test.ts']);
+        });
+
+        it('should handle LLM parsing failures and shell execution failures', async () => {
+            const state: AgentTaskState = { taskId: '1', intent: 'test', relevantFiles: ['src/index.ts'], context: { framework: 'jest' } };
+            
+            (fs as any).readFileSync = () => 'bad code';
+            (fs as any).writeFileSync = () => {};
+
+            // Mock LLM returning bad data but we assume it writes something
+            ModelRouter.chat = async () => 'bad json';
+
+            // Mock test execution failure
+            (child_process as any).exec = (cmd: any, opts: any, callback: any) => {
+                callback(new Error('Test failed'), '', 'Syntax error');
+                return {} as any;
+            };
+
+            const result = await boltOn.execute(state);
+
+            assert.strictEqual(result.success, false);
+            assert.strictEqual(result.message, 'Failed to generate working tests using jest.');
+            assert.match(result.errorDetails || '', /Test runner failed/);
         });
     });
 
