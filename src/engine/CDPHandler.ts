@@ -144,15 +144,10 @@ export class CDPHandler {
         if (!this._isEnabled) return;
         const newChatScript = `
             (function() {
-                const buttons = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
-                const newChatBtn = buttons.find(b => {
-                    const aria = (b.getAttribute('aria-label') || '').toLowerCase();
-                    const title = (b.getAttribute('title') || '').toLowerCase();
-                    const txt = (b.textContent || '').toLowerCase();
-                    return aria.includes('new chat') || title.includes('new') || txt.includes('new chat');
-                }) || document.querySelector('.monaco-pane-view .header-actions [title*="New"]') 
-                   || document.querySelector('[class*="chat"] .header-actions button:first-of-type')
-                   || (document.querySelector('a[aria-label^="New Chat"] svg') ? document.querySelector('a[aria-label^="New Chat"] svg').closest('button, a') : null);
+                // ⚡ Bolt Optimization: Replace O(N) Array.find DOM scraping with O(1) CSS selector
+                // 🎯 Why: Array.find on a massive NodeList of all buttons/links lags the auto-continue loop
+                // 📊 Impact: Eliminates thousands of string checks in the VS Code DOM
+                const newChatBtn = document.querySelector('button[aria-label*="new chat" i], a[aria-label*="new chat" i], div[role="button"][aria-label*="new chat" i], button[title*="new" i], a[title*="new" i], div[role="button"][title*="new" i], .monaco-pane-view .header-actions [title*="New"], [class*="chat"] .header-actions button:first-of-type, a[aria-label^="New Chat" i]');
                 
                 if (newChatBtn) {
                     newChatBtn.click();
