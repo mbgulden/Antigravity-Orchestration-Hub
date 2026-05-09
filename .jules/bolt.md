@@ -12,3 +12,6 @@
 ## 2026-04-16 - File Write Data Races in Swarm Mutex Logic
 **Learning:** In a multi-agent environment where file lock statuses are repeatedly evaluated, using fire-and-forget asynchronous promises to replace synchronous ones (e.g. `fs.promises.writeFile` without tracking) results in Extension Host event loop non-blocking but causes data corruption and race conditions as multiple agents overlap writes.
 **Action:** When replacing synchronous file operations with asynchronous ones in concurrency-critical components (like lock managers), always implement a sequential promise-based write queue to ensure data integrity while preserving non-blocking performance.
+## 2024-05-08 - ReactFlow Memoization
+**Learning:** Structural objects (arrays of Nodes/Edges) passed to `ReactFlow` components trigger heavy internal graph recalculations if referential equality is lost during frequent parent component re-renders (like high-frequency typing or streams).
+**Action:** Always wrap arrays derived from props/state into `useMemo` hooks when passing to third-party visualization libraries like ReactFlow to eliminate CPU overhead.
