@@ -98,12 +98,17 @@ export class DashboardWebview {
             if (activeModel) activeModelText = activeModel;
 
             if (quotas && quotas.length > 0) {
-                const quotasListHtml = quotas.map((q: any) => {
+                quotaHtml = `<div class="card" style="border-top: 3px solid var(--vscode-terminal-ansiMagenta);">
+                    <h2 style="margin-top: 0;">💎 Global Quota & Budget</h2>
+                    <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 15px;">True API Budget sourced directly from ${activeModelText} Engine via Localhost Interface Hack.</p>
+                    <div style="display: grid; grid-template-columns: 1fr; gap: 10px;">`;
+
+                quotas.forEach((q: any) => {
                     const modelName = q.modelId || 'Unknown Model';
                     const pct = Math.round((q.creditsRemaining / Math.max(q.creditsTotal, 1)) * 100);
                     const barColor = pct < 20 ? 'red' : (pct < 50 ? 'orange' : 'var(--vscode-terminal-ansiMagenta)');
 
-                    return `
+                    quotaHtml += `
                     <div class="node-child" style="border-left: 2px solid ${barColor}; padding: 10px; background: rgba(0,0,0,0.1); border-radius: 4px;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <p style="margin: 0;"><b>${modelName}</b></p>
@@ -116,12 +121,8 @@ export class DashboardWebview {
                             ${q.creditsRemaining} / ${q.creditsTotal} Credits
                         </div>
                     </div>`;
-                }).join('');
-
-                quotaHtml = `<div class="card" style="border-top: 3px solid var(--vscode-terminal-ansiMagenta);">
-                    <h2 style="margin-top: 0;">💎 Global Quota & Budget</h2>
-                    <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 15px;">True API Budget sourced directly from ${activeModelText} Engine via Localhost Interface Hack.</p>
-                    <div style="display: grid; grid-template-columns: 1fr; gap: 10px;">${quotasListHtml}</div></div>`;
+                });
+                quotaHtml += `</div></div>`;
             }
         } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
 
@@ -145,7 +146,8 @@ export class DashboardWebview {
             return `<div class="node-child"><p><i>No active peer agents detected.</i></p></div>`;
         }
 
-        const html = sessions.map(session => {
+        let html = '';
+        sessions.forEach(session => {
             const isLocal = session.workspacePath === (vscode.workspace.workspaceFolders?.[0].uri.fsPath || '');
 
             // If it's the exact same workspace as this one, use the local context tracker's up to the millisecond health
@@ -159,7 +161,7 @@ export class DashboardWebview {
             const barColor = healthVal >= 90 ? 'red' : (healthVal >= 75 ? 'orange' : 'green');
             const statusText = isAlive ? 'Online' : 'Idle / Offline';
 
-            return `
+            html += `
             <div class="node-child" style="border-left: 2px solid ${barColor}; padding: 10px; margin-top: 5px; background: rgba(0,0,0,0.1); border-radius: 4px;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <p style="margin: 0;">
@@ -178,7 +180,7 @@ export class DashboardWebview {
                 </div>
             </div>
             `;
-        }).join('');
+        });
 
         return html;
     }
@@ -197,7 +199,8 @@ export class DashboardWebview {
         if (activeOrNeedsInput.length === 0) {
             html += `<div class="node-child"><p><i>No active or pending assignments found.</i></p></div>`;
         } else {
-            const activeListHtml = activeOrNeedsInput.map((conv, index) => {
+            html += `<div id="active-assignments-list">`;
+            activeOrNeedsInput.forEach((conv, index) => {
                 const isHidden = index >= 5 ? 'display: none;' : '';
                 const hideClass = index >= 5 ? 'hidden-active-thread' : 'visible-active-thread';
 
@@ -216,7 +219,7 @@ export class DashboardWebview {
                     idleWarning = `<span style="color: var(--vscode-terminal-ansiMagenta); font-size: 0.8em;">Waiting on UX...</span>`;
                 }
 
-                return `
+                html += `
                 <div class="node-child ${hideClass}" style="${isHidden} border-left: 2px solid ${statusColor}; padding: 12px; margin-top: 8px; margin-bottom: 8px; background: rgba(0,0,0,0.1); border-radius: 4px;">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div style="flex-grow: 1; padding-right: 15px;">
@@ -239,8 +242,8 @@ export class DashboardWebview {
                     </div>
                 </div>
                 `;
-            }).join('');
-            html += `<div id="active-assignments-list">${activeListHtml}</div>`;
+            });
+            html += `</div>`;
 
             if (activeOrNeedsInput.length > 5) {
                 html += `
@@ -263,11 +266,12 @@ export class DashboardWebview {
                         <p><i>No completed global conversations found.</i></p>
                     </div>`;
         } else {
-            const completedListHtml = completed.map((conv, index) => {
+            html += `<div id="completed-assignments-list">`;
+            completed.forEach((conv, index) => {
                 const isHidden = index >= 5 ? 'display: none;' : '';
                 const hideClass = index >= 5 ? 'hidden-completed-thread' : 'visible-completed-thread';
 
-                return `
+                html += `
                 <div class="node-child ${hideClass}" style="${isHidden} border-left: 2px solid var(--vscode-widget-border); padding-left: 15px; margin-top: 8px; margin-bottom: 8px;">
                     <p style="margin: 0; line-height: 1.8;">
                         ↳ 🌱 💬 <a href="#" class="thread-link" onclick="openBrainFolder('${DashboardWebview.escapeHtml(conv.id)}')" title="Click to reveal Antigravity Brain folder"><b>${DashboardWebview.escapeHtml(conv.title)}</b></a>
@@ -278,8 +282,8 @@ export class DashboardWebview {
                     </div>
                 </div>
                 `;
-            }).join('');
-            html += `<div id="completed-assignments-list">${completedListHtml}</div>`;
+            });
+            html += `</div>`;
 
             if (completed.length > 5) {
                 html += `
