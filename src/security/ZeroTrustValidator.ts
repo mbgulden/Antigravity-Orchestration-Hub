@@ -15,6 +15,7 @@ export class ZeroTrustValidator {
      * @throws {Error} if validation fails with loud, descriptive errors.
      */
     public validateExecutionStart(boltOn: IBoltOn, state: AgentTaskState): void {
+        if (!boltOn) throw new Error("BoltOn is required");
         console.log(`[ZeroTrustValidator] Validating pre-conditions for Bolt-On '${boltOn.id}'...`);
 
         // 1. Validate the fundamental structure of the state
