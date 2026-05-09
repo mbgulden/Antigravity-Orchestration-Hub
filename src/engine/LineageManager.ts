@@ -68,17 +68,17 @@ export class LineageManager {
     /**
      * Reads all heartbeats representing currently open VS Code Agent Managers
      */
-    public static getActiveSessions(): AgentHeartbeat[] {
+    public static async getActiveSessions(): Promise<AgentHeartbeat[]> {
         const dir = this.getActiveSessionsPath();
         if (!fs.existsSync(dir)) return [];
 
-        const files = fs.readdirSync(dir);
+        const files = await fs.promises.readdir(dir);
         const sessions: AgentHeartbeat[] = [];
 
         for (const file of files) {
             if (file.endsWith('.json')) {
                 try {
-                    const content = fs.readFileSync(path.join(dir, file), 'utf8');
+                    const content = await fs.promises.readFile(path.join(dir, file), 'utf8');
                     sessions.push(JSON.parse(content));
                 } catch (e) {
                     console.error('[LineageManager] Error parsing session file', file, e);
@@ -94,12 +94,13 @@ export class LineageManager {
     /**
      * Power User: Scans the entire Antigravity Brain to build a heuristic map of all global conversations
      */
-    public static getGlobalConversations(): GlobalConversation[] {
+    public static async getGlobalConversations(): Promise<GlobalConversation[]> {
         const brainDir = this.getGlobalBrainPath();
         if (!fs.existsSync(brainDir)) return [];
 
         const conversations: GlobalConversation[] = [];
-        const folders = fs.readdirSync(brainDir, { withFileTypes: true })
+        const dirEntries = await fs.promises.readdir(brainDir, { withFileTypes: true });
+        const folders = dirEntries
             .filter(dirent => dirent.isDirectory())
             .map(dirent => dirent.name);
 
@@ -118,7 +119,7 @@ export class LineageManager {
 
             // Compute last modified based on the folder stats
             try {
-                const stats = fs.statSync(folderPath);
+                const stats = await fs.promises.stat(folderPath);
                 lastModifiedMs = stats.mtimeMs;
             } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
 
@@ -129,7 +130,7 @@ export class LineageManager {
 
                 // Try to grab title from walkthrough
                 try {
-                    const content = fs.readFileSync(walkPath, 'utf8');
+                    const content = await fs.promises.readFile(walkPath, 'utf8');
                     const match = content.match(/^#\s+(.+)$/m);
                     if (match && match[1]) title = match[1].trim();
                 } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
@@ -138,7 +139,7 @@ export class LineageManager {
             else if (fs.existsSync(taskPath)) {
                 status = 'In Progress';
                 try {
-                    const content = fs.readFileSync(taskPath, 'utf8');
+                    const content = await fs.promises.readFile(taskPath, 'utf8');
                     // Extract Title
                     const match = content.match(/^#\s+(.+)$/m);
                     if (match && match[1]) {
@@ -163,7 +164,7 @@ export class LineageManager {
             else if (fs.existsSync(planPath)) {
                 status = 'Needs Input';
                 try {
-                    const content = fs.readFileSync(planPath, 'utf8');
+                    const content = await fs.promises.readFile(planPath, 'utf8');
                     const match = content.match(/^#\s+(?:Objective:\s+)?(.+)$/m);
                     if (match && match[1]) title = match[1].trim();
                 } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
@@ -189,16 +190,16 @@ export class LineageManager {
     /**
      * Reads all standalone lineage JSON files and parses them into a list
      */
-    public static getAllLineage(): LineageMeta[] {
+    public static async getAllLineage(): Promise<LineageMeta[]> {
         const dir = this.getLineagePath();
         if (!fs.existsSync(dir)) return [];
-        const files = fs.readdirSync(dir);
+        const files = await fs.promises.readdir(dir);
         const lineageList: LineageMeta[] = [];
 
         for (const file of files) {
             if (file.endsWith('.json')) {
                 try {
-                    const content = fs.readFileSync(path.join(dir, file), 'utf8');
+                    const content = await fs.promises.readFile(path.join(dir, file), 'utf8');
                     lineageList.push(JSON.parse(content));
                 } catch (e) {
                     // Ignore parsing errors, it could just be an empty or corrupted file
@@ -218,7 +219,7 @@ export class LineageManager {
      * @param contextText The active document text or summary to scan for parents.
      * @param workspaceName The optional workspace name to append for the cross-workspace dashboard.
      */
-    public static logSpawnedThread(threadId: string, contextText: string, workspaceName?: string): void {
+    public static async logSpawnedThread(threadId: string, contextText: string, workspaceName?: string): Promise<void> {
         const parentMatch = contextText.match(/Legacy Context ID: ([\w-]+)/);
         let parentId = 'root';
         let depth = 1;
@@ -226,7 +227,7 @@ export class LineageManager {
         if (parentMatch && parentMatch[1]) {
             parentId = parentMatch[1];
             // Find parent depth
-            const allLineage = this.getAllLineage();
+            const allLineage = await this.getAllLineage();
             const parentNode = allLineage.find(l => l.id === parentId);
             if (parentNode) {
                 depth = parentNode.depth + 1;
@@ -244,7 +245,7 @@ export class LineageManager {
         };
 
         const filePath = path.join(this.getLineagePath(), `${threadId}.json`);
-        fs.writeFileSync(filePath, JSON.stringify(meta, null, 2), 'utf8');
+        await fs.promises.writeFile(filePath, JSON.stringify(meta, null, 2), 'utf8');
     }
 
     /**
@@ -288,12 +289,12 @@ export class LineageManager {
     /**
      * Completely wipes the lineage history map (useful for dashboard resets).
      */
-    public static clearLineageHistory(): void {
+    public static async clearLineageHistory(): Promise<void> {
         const dir = this.getLineagePath();
-        const files = fs.readdirSync(dir);
+        const files = await fs.promises.readdir(dir);
         for (const file of files) {
             if (file.endsWith('.json')) {
-                fs.unlinkSync(path.join(dir, file));
+                await fs.promises.unlink(path.join(dir, file));
             }
         }
     }
