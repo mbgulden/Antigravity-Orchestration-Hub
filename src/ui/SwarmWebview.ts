@@ -3,20 +3,11 @@ import { SwarmOrchestrator } from '../engine/SwarmOrchestrator';
 import { StateManager } from '../state/StateManager';
 import { BoltOnRegistry } from '../boltons/BoltOnRegistry';
 import { BudgetManager } from '../engine/BudgetManager';
+import { escapeHtml } from '../utils/HtmlUtils';
 
 export class SwarmWebview {
     public static currentPanel: SwarmWebview | undefined;
     private readonly _panel: vscode.WebviewPanel;
-
-    private _escapeHtml(unsafe: string): string {
-        if (!unsafe) return '';
-        return String(unsafe)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#039;");
-    }
     private _disposables: vscode.Disposable[] = [];
 
     // Dependencies
@@ -203,13 +194,13 @@ export class SwarmWebview {
 
         if (this._draftContracts.length > 0 && !isWaiting) {
             const cardsContent = this._draftContracts.map((contract, index) => {
-                const safePersonaId = this._escapeHtml(contract.personaId);
-                const safeRole = this._escapeHtml(contract.role);
-                const safeDesc = this._escapeHtml(contract.taskDescription);
-                const safeAllowed = this._escapeHtml(Array.isArray(contract.allowedDirectories) ? contract.allowedDirectories.join(', ') : contract.allowedDirectories);
-                const safeReadOnly = this._escapeHtml(Array.isArray(contract.readOnlyDirectories) ? contract.readOnlyDirectories.join(', ') : contract.readOnlyDirectories);
-                const safeThreadId = this._escapeHtml(contract.threadId);
-                const safeTargetHead = this._escapeHtml(contract.targetHead);
+                const safePersonaId = escapeHtml(contract.personaId);
+                const safeRole = escapeHtml(contract.role);
+                const safeDesc = escapeHtml(contract.taskDescription);
+                const safeAllowed = escapeHtml(Array.isArray(contract.allowedDirectories) ? contract.allowedDirectories.join(', ') : contract.allowedDirectories);
+                const safeReadOnly = escapeHtml(Array.isArray(contract.readOnlyDirectories) ? contract.readOnlyDirectories.join(', ') : contract.readOnlyDirectories);
+                const safeThreadId = escapeHtml(contract.threadId);
+                const safeTargetHead = escapeHtml(contract.targetHead);
 
                 return `
                 <div class="agent-card card" id="card-${index}">
