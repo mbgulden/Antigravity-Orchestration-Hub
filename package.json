@@ -2,7 +2,7 @@
     "name": "antigravity-orchestration-hub",
     "displayName": "Antigravity Orchestration Hub",
     "description": "The central Hub plugin for the Multi-Agent Antigravity ecosystem.",
-    "version": "1.1.72",
+    "version": "1.1.75",
     "publisher": "mbgulden",
     "icon": "assets/icon.png",
     "repository": {
@@ -38,10 +38,6 @@
                 "title": "Auto-Continue: View Lineage Dashboard"
             },
             {
-                "command": "auto-continue.forceSync",
-                "title": "Auto-Continue: Force Local/Workspace Brain Sync"
-            },
-            {
                 "command": "auto-continue.swarm.spawnDelegates",
                 "title": "Auto-Continue Swarm: Spawn Delegates via Megaprompt"
             },
@@ -56,10 +52,14 @@
             {
                 "command": "auto-continue.ram.flush",
                 "title": "Auto-Continue: Flush Standby RAM (Fix Memory Lock)"
+            },
+            {
+                "command": "antigravity.intervention",
+                "title": "Antigravity: Session Intervention (Halt and Amend / Architectural Spire)"
             }
         ],
         "configuration": {
-            "title": "Auto-Continue Plus Plus",
+            "title": "Antigravity Orchestration Hub",
             "properties": {
                 "autoContinue.pollingSpeed": {
                     "type": "integer",
@@ -119,6 +119,16 @@
                     "default": "",
                     "description": "Optional: Your personal Gemini API key to power Swarm Megaprompt Decomposition via Gemini 3 (auto-selects best available model)."
                 },
+                "autoContinue.githubApiKey": {
+                    "type": "string",
+                    "default": "",
+                    "description": "GitHub Personal Access Token. Activates Jules Cloud Review & imports user repositories."
+                },
+                "autoContinue.julesApiKey": {
+                    "type": "string",
+                    "default": "",
+                    "description": "REST Authentication key required to natively spawn Jules directly via https://jules.googleapis.com."
+                },
                 "autoContinue.localModelEndpoint": {
                     "type": "string",
                     "default": "http://localhost:11434/v1/chat/completions",
@@ -137,7 +147,8 @@
         "watch": "node esbuild.config.mjs --watch",
         "dashboard:build": "cd commander-dashboard && npm install && npm run build",
         "daemon:setup": "pip install -r .agents/skills/swarm_orchestrator/requirements.txt",
-        "package": "npm run dashboard:build && node esbuild.config.mjs --production && npx @vscode/vsce package",
+        "eval:golden": "npx ts-node ./src/test/evals/golden.eval.ts",
+        "package": "npm run eval:golden && npm run dashboard:build && node esbuild.config.mjs --production && npx @vscode/vsce package",
         "build": "node esbuild.config.mjs --production",
         "version:patch": "npm version patch",
         "version:minor": "npm version minor",
@@ -147,7 +158,6 @@
         "dev:mode": "powershell -ExecutionPolicy Bypass -File .\\dev_mode.ps1",
         "test": "echo \"Error: no test specified\" && exit 1"
     },
-    "dependencies": {},
     "devDependencies": {
         "@types/mocha": "^10.0.10",
         "@types/node": "^20.10.0",
@@ -156,8 +166,10 @@
         "@types/vscode": "^1.85.0",
         "@types/ws": "^8.18.1",
         "esbuild": "^0.20.0",
+        "mocha": "^11.7.5",
         "react": "^19.2.4",
         "react-dom": "^19.2.4",
+        "ts-node": "^10.9.2",
         "typescript": "^5.3.3",
         "ws": "^8.19.0"
     }

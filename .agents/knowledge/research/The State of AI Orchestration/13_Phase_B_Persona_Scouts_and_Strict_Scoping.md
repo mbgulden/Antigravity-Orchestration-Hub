@@ -1,7 +1,7 @@
 # Part 13: Phase B - Persona Scouts and Strict Scoping
 
-## The 30 Persona Limit
-We will heavily restrict "Agent Personalities" to a tracked repository of highly scoped `System Prompts` capped at a maximum of 30 specialized roles (e.g., `SEC-OPS-AUDITOR`, `UI-REFACTOR`, `CORE-LOGIC-PLANNER`). 
+## The 100 Persona Limit
+We will heavily restrict "Agent Personalities" to a tracked repository of highly scoped `System Prompts` capped at a maximum of 100 specialized roles (e.g., `SEC-OPS-AUDITOR`, `UI-REFACTOR`, `CORE-LOGIC-PLANNER`). 
 *   **Why:** Rather than having "Jules" or "Antigravity", a single conversation will be strictly governed by the persona required for that task slot. This prevents "Feature Spiderwebs", where a generic agent attempts to touch 12 different files across 4 unrelated domains.
 
 ## The Scout-Critic Dynamic

@@ -7,7 +7,6 @@ import { Watchdog } from './engine/Watchdog';
 import { ContextTracker } from './engine/ContextTracker';
 import { HandoffProtocol } from './engine/HandoffProtocol';
 import { DashboardWebview } from './ui/DashboardWebview';
-import { SyncEngine } from './engine/SyncEngine';
 import { SystemOptimizer } from './engine/SystemOptimizer';
 import { SwarmLockManager } from './engine/SwarmLockManager';
 import { ContractManager } from './engine/ContractManager';
@@ -27,17 +26,19 @@ import { ExternalBoltOnAdapter } from './boltons/ExternalBoltOnAdapter';
 import { SupervisorDaemonManager } from './engine/SupervisorDaemonManager';
 import { PhoenixProtocol } from './engine/PhoenixProtocol';
 import { OrchestratorAgent } from './engine/OrchestratorAgent';
+import { SessionTracker } from './engine/SessionTracker';
 
 import { checkGlobalTOS } from './utils/tos';
 import { registerToggleCommand } from './commands/ToggleCommand';
 import { registerSettingsCommand } from './commands/SettingsCommand';
 import { registerDashboardCommand } from './commands/DashboardCommand';
-import { registerForceSyncCommand } from './commands/ForceSyncCommand';
 import { registerSpawnSwarmCommand } from './commands/SpawnSwarmCommand';
 import { registerEnableCDPCommand } from './commands/EnableCDPCommand';
 import { registerCreateShortcutCommand } from './commands/CreateShortcutCommand';
 import { registerRAMFlushCommand } from './commands/RAMFlushCommand';
 import { registerSyncAllowListCommand } from './commands/SyncAllowListCommand';
+import { registerInterventionCommand } from './commands/InterventionCommand';
+import { InterventionManager } from './engine/InterventionManager';
 
 /**
  * Extension entry point.
@@ -50,7 +51,6 @@ export function activate(context: vscode.ExtensionContext) {
     const stateManager = new StateManager(context);
     const banList = new BanList();
     const contextTracker = new ContextTracker(stateManager);
-    const syncEngine = new SyncEngine(context);
     const cdpHandler = new CDPHandler();
     cdpHandler.start(context); // Start Native Backdoor unambiguously on boot
 
@@ -62,6 +62,14 @@ export function activate(context: vscode.ExtensionContext) {
     });
 
     const budgetManager = BudgetManager.getInstance(stateManager);
+
+    // Session State Machine: Initialize tracker for deterministic stall detection
+    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
+    const sessionTracker = new SessionTracker(workspaceRoot);
+    sessionTracker.initialize().catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[Extension] SessionTracker initialization failed: ${message}`);
+    });
 
     // Phoenix Protocol: Self-Update & Resume
     const phoenixProtocol = new PhoenixProtocol(context, cdpHandler);
@@ -86,7 +94,7 @@ export function activate(context: vscode.ExtensionContext) {
     const unitTestingBoltOn = new UnitTestingBoltOn();
     boltOnRegistry.register(unitTestingBoltOn);
 
-    const swarmOrchestrator = new SwarmOrchestrator(handoffProtocol, contractManager, lockManager, boltOnRegistry, budgetManager, zeroTrustValidator);
+    const swarmOrchestrator = new SwarmOrchestrator(handoffProtocol, contractManager, lockManager, boltOnRegistry, budgetManager, sessionTracker, zeroTrustValidator);
 
     // Recovery Protocol for Stuck Agents
     const handleRecovery = async () => {
@@ -115,7 +123,7 @@ export function activate(context: vscode.ExtensionContext) {
     };
 
     const watchdog = new Watchdog(stateManager, handleRecovery);
-    const orchestratorAgent = new OrchestratorAgent(stateManager, contextTracker, contractManager, cdpHandler);
+    const orchestratorAgent = new OrchestratorAgent(stateManager, contextTracker, contractManager, cdpHandler, sessionTracker);
 
     // Helper to attempt running the accepting commands ensuring the webview can process them
     const executeAcceptCommands = async (commandsList: string[]): Promise<boolean> => {
@@ -255,12 +263,15 @@ export function activate(context: vscode.ExtensionContext) {
     const toggleCommand = registerToggleCommand(context, stateManager, statusBar, pollingEngine, watchdog);
     const settingsCommand = registerSettingsCommand();
     const dashboardCommand = registerDashboardCommand(stateManager, contextTracker);
-    const forceSyncCommand = registerForceSyncCommand(context, syncEngine);
     const spawnSwarmCommand = registerSpawnSwarmCommand(context, swarmOrchestrator, stateManager, boltOnRegistry, budgetManager);
     const enableCDPCommand = registerEnableCDPCommand(context, cdpHandler);
     const createShortcutCommand = registerCreateShortcutCommand();
     const ramFlushCommand = registerRAMFlushCommand(context);
     const syncAllowListCommand = registerSyncAllowListCommand(context);
+
+    // Phase F: Human Intervention Protocol
+    const interventionManager = new InterventionManager(sessionTracker, contractManager, budgetManager, workspaceRoot);
+    const interventionCommand = registerInterventionCommand(context, interventionManager, sessionTracker);
     
     // Orchestration Hub URL Opener
     const openOrchestrationHubCommand = vscode.commands.registerCommand('auto-continue.openOrchestrationHub', () => {
@@ -300,12 +311,12 @@ export function activate(context: vscode.ExtensionContext) {
         toggleCommand,
         settingsCommand,
         dashboardCommand,
-        forceSyncCommand,
         spawnSwarmCommand,
         enableCDPCommand,
         createShortcutCommand,
         ramFlushCommand,
         syncAllowListCommand,
+        interventionCommand,
         openOrchestrationHubCommand,
         verifyNativePatchesCommand,
         statusBar,
@@ -345,17 +356,26 @@ export function activate(context: vscode.ExtensionContext) {
                 const clineConfig = vscode.workspace.getConfiguration('cline');
                 
                 const rawGemini = autoContinueConfig.get<string>('geminiApiKey', '');
+                const rawGithub = autoContinueConfig.get<string>('githubApiKey', '');
+                const rawJules = autoContinueConfig.get<string>('julesApiKey', '');
                 const rawCline = clineConfig.get<string>('apiKey', '');
                 
-                const maskKey = (key: string) => {
+                const maskKey = (key: string): string => {
                     if (!key || key.length < 8) return 'Not Configured';
                     return key.substring(0, 7) + '•'.repeat(15) + key.substring(key.length - 4);
                 };
 
+                // Dual-key mapping: display names for Dashboard read-only view,
+                // canonical names for Supervisor Daemon consumption (chat, jules, github).
                 const payload = {
                     keys: {
                         'autoContinue.geminiApiKey': maskKey(rawGemini),
-                        'cline.apiKey': maskKey(rawCline)
+                        'autoContinue.githubApiKey': maskKey(rawGithub),
+                        'autoContinue.julesApiKey': maskKey(rawJules),
+                        'cline.apiKey': maskKey(rawCline),
+                        'gemini_api_key': rawGemini,
+                        'github_pat': rawGithub,
+                        'jules_api_key': rawJules
                     }
                 };
 
@@ -373,28 +393,19 @@ export function activate(context: vscode.ExtensionContext) {
         pushSettingsToSupervisor();
         context.subscriptions.push(
             vscode.workspace.onDidChangeConfiguration(e => {
-                if (e.affectsConfiguration('autoContinue.geminiApiKey') || e.affectsConfiguration('cline.apiKey')) {
+                if (
+                    e.affectsConfiguration('autoContinue.geminiApiKey') ||
+                    e.affectsConfiguration('autoContinue.githubApiKey') ||
+                    e.affectsConfiguration('autoContinue.julesApiKey') ||
+                    e.affectsConfiguration('cline.apiKey')
+                ) {
                     pushSettingsToSupervisor();
                 }
             })
         );
         // -------------------------------------------------------------
 
-        // Set up a background timer for Continuous Sync (every 5 minutes)
         if (tosAgreed) {
-            // Run an initial sync immediately upon load
-            syncEngine.runContinuousSync();
-
-            const SYNC_INTERVAL_MS = 5 * 60 * 1000;
-            const syncInterval = setInterval(() => {
-                if (stateManager.isActive) {
-                    syncEngine.runContinuousSync();
-                }
-            }, SYNC_INTERVAL_MS);
-
-            context.subscriptions.push({ dispose: () => clearInterval(syncInterval) });
-            
-            
             // Safety-net poll for CDP status (the event-driven callback handles 99% of cases)
             setInterval(async () => {
                 const status = await cdpHandler.checkCDPStatus();
