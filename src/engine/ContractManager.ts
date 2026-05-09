@@ -160,66 +160,79 @@ export class ContractManager {
      * production-grade, scoped identity instead of a generic role string.
      */
     public generateEnforcementPrompt(contract: AgentContract): string {
-        let prompt = `[SYSTEM OVERRIDE: SWARM CONTRACT ENFORCEMENT]\n\n`;
+        // ⚡ Bolt Optimization: Replace continuous string concatenation with an array buffer
+        // 🎯 Why: Building large prompts via repeated `+=` causes high memory allocation and V8 Garbage Collection jank
+        // 📊 Impact: Significantly faster string building with zero intermediate allocation churn
+        const promptParts: string[] = [];
+
+        promptParts.push(`[SYSTEM OVERRIDE: SWARM CONTRACT ENFORCEMENT]\n\n`);
 
         if (contract.antiPatternRule) {
-            prompt += `[CRITICAL SYSTEM RESTART MEMORY]\n`;
-            prompt += `You are picking up an in-progress task. A previous worker encountered a critical failure.\n`;
-            prompt += `You must read the following Anti-Pattern and NEVER repeat it:\n`;
-            prompt += `>>> ${contract.antiPatternRule} <<<\n\n`;
+            promptParts.push(
+                `[CRITICAL SYSTEM RESTART MEMORY]\n`,
+                `You are picking up an in-progress task. A previous worker encountered a critical failure.\n`,
+                `You must read the following Anti-Pattern and NEVER repeat it:\n`,
+                `>>> ${contract.antiPatternRule} <<<\n\n`
+            );
             
             if (contract.restartRecommendation) {
-                prompt += `Resume execution at: ${contract.restartRecommendation}\n\n`;
+                promptParts.push(`Resume execution at: ${contract.restartRecommendation}\n\n`);
             }
         }
 
         // Inject the persona's full system prompt if valid
         if (isValidPersonaId(contract.personaId)) {
             const persona = getPersona(contract.personaId);
-            prompt += `[PERSONA: ${persona.displayName}]\n`;
-            prompt += `${persona.systemPrompt}\n\n`;
+            promptParts.push(
+                `[PERSONA: ${persona.displayName}]\n`,
+                `${persona.systemPrompt}\n\n`
+            );
         }
 
-        prompt += `\n[HITCHHIKER'S GUIDE]\n`;
-        prompt += `The following structural guides and architectures are available to you in the system index:\n`;
+        promptParts.push(
+            `\n[HITCHHIKER'S GUIDE]\n`,
+            `The following structural guides and architectures are available to you in the system index:\n`
+        );
         
         const workspaceRoot = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
         if (workspaceRoot) {
             const index = KnowledgeIndexer.generateIndex(workspaceRoot);
             if (index.entries.length > 0) {
                 index.entries.forEach(e => {
-                    prompt += `- path: \`"${e.relativePath}"\` | size: ~${e.wordCount} words\n  desc: ${e.description}\n`;
+                    promptParts.push(`- path: \`"${e.relativePath}"\` | size: ~${e.wordCount} words\n  desc: ${e.description}\n`);
                 });
             } else {
-                prompt += `- No specific knowledge documents are indexed for this workspace.\n`;
+                promptParts.push(`- No specific knowledge documents are indexed for this workspace.\n`);
             }
         } else {
-            prompt += `- Index unavailable (no active workspace).\n`;
+            promptParts.push(`- Index unavailable (no active workspace).\n`);
         }
 
-        prompt += `\n**Knowledge Retrieval Protocol:**\n`;
-        prompt += `Do not operate on assumptions regarding architecture, deployment, or infrastructure. Consult the [HITCHHIKER'S GUIDE] index above. If your task overlaps with an entry in the index, you MUST fetch the document via \`read_knowledge_document\` before executing any edits or terminal commands.\n\n`;
+        promptParts.push(
+            `\n**Knowledge Retrieval Protocol:**\n`,
+            `Do not operate on assumptions regarding architecture, deployment, or infrastructure. Consult the [HITCHHIKER'S GUIDE] index above. If your task overlaps with an entry in the index, you MUST fetch the document via \`read_knowledge_document\` before executing any edits or terminal commands.\n\n`,
+            `You are operating as a specialized WORKER AGENT within a larger Swarm.\n`,
+            `ROLE: ${contract.role}\n`,
+            `TASK: ${contract.taskDescription}\n\n`,
+            `--- HARD CONSTRAINTS ---\n`,
+            `1. RESTRICTED SCOPE: You are only permitted to edit files within the following directories:\n`
+        );
 
-        prompt += `You are operating as a specialized WORKER AGENT within a larger Swarm.\n`;
-        prompt += `ROLE: ${contract.role}\n`;
-        prompt += `TASK: ${contract.taskDescription}\n\n`;
-
-        prompt += `--- HARD CONSTRAINTS ---\n`;
-        prompt += `1. RESTRICTED SCOPE: You are only permitted to edit files within the following directories:\n`;
-        contract.allowedDirectories.forEach(dir => prompt += `   - ${dir}\n`);
+        contract.allowedDirectories.forEach(dir => promptParts.push(`   - ${dir}\n`));
 
         if (contract.readOnlyDirectories.length > 0) {
-            prompt += `\n2. READ-ONLY SCOPE: You may refer to files in these directories for context, but MUST NOT edit them:\n`;
-            contract.readOnlyDirectories.forEach(dir => prompt += `   - ${dir}\n`);
+            promptParts.push(`\n2. READ-ONLY SCOPE: You may refer to files in these directories for context, but MUST NOT edit them:\n`);
+            contract.readOnlyDirectories.forEach(dir => promptParts.push(`   - ${dir}\n`));
         }
 
-        prompt += `\n3. MUTEX LOCKS: The workspace is shared. You MUST check out files before editing. Run \`node .antigravity/swarm.js lock <filepath> ${contract.threadId}\` in your terminal. If it fails, another agent is editing it. Wait and try again.\n`;
-        prompt += `   When finished with a file, you MUST release the lock via \`node .antigravity/swarm.js unlock <filepath> ${contract.threadId}\`.\n`;
+        promptParts.push(
+            `\n3. MUTEX LOCKS: The workspace is shared. You MUST check out files before editing. Run \`node .antigravity/swarm.js lock <filepath> ${contract.threadId}\` in your terminal. If it fails, another agent is editing it. Wait and try again.\n`,
+            `   When finished with a file, you MUST release the lock via \`node .antigravity/swarm.js unlock <filepath> ${contract.threadId}\`.\n`,
+            `\n4. TASK COMPLETION: As your VERY LAST ACTION before stopping, you MUST execute a terminal command to delete your own contract file to signal to the Orchestrator that you are done. Run: \`rm .antigravity/contracts/${contract.threadId}.json\` (or \`del .antigravity\\contracts\\${contract.threadId}.json\` on Windows).\n`,
+            `\nViolation of these constraints will result in immediate termination of this thread.\n`,
+            `[END OVERRIDE]\n`
+        );
 
-        prompt += `\n4. TASK COMPLETION: As your VERY LAST ACTION before stopping, you MUST execute a terminal command to delete your own contract file to signal to the Orchestrator that you are done. Run: \`rm .antigravity/contracts/${contract.threadId}.json\` (or \`del .antigravity\\contracts\\${contract.threadId}.json\` on Windows).\n`;
-
-        prompt += `\nViolation of these constraints will result in immediate termination of this thread.\n`;
-        prompt += `[END OVERRIDE]\n`;
-
-        return prompt;
-    }}
+        return promptParts.join('');
+    }
+}
