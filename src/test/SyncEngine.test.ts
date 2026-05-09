@@ -5,8 +5,8 @@ import { SyncEngine } from '../engine/SyncEngine';
 suite('SyncEngine Test Suite', () => {
     const mockContext = {
         globalState: {
-            get: (key: string, defaultValue?: any) => defaultValue,
-            update: (key: string, value: any) => Promise.resolve()
+            get: <T>(key: string, defaultValue?: T): T | undefined => defaultValue,
+            update: (key: string, _value: unknown): Thenable<void> => Promise.resolve()
         }
     } as unknown as vscode.ExtensionContext;
 
