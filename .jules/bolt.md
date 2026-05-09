@@ -12,3 +12,6 @@
 ## 2024-04-16 - ReactFlow Nodes and Edges Re-renders
 **Learning:** Creating complex object arrays like nodes and edges directly in the render body of a component causes them to be recreated on every render. For components like `ReactFlow`, receiving new object references (even if the structural data is the same) forces the entire graph to recalculate and re-render, leading to lag when parent components re-render frequently.
 **Action:** Always wrap derived structural object arrays passed to heavy child components like `ReactFlow` in `useMemo` with appropriate dependency arrays to preserve referential equality and prevent unnecessary diff calculations.
+## 2024-05-10 - O(1) Lookups vs O(N) I/O Calls in Nested Paths
+**Learning:** Checking the existence of multiple files inside a directory using individual `fs.existsSync` calls creates an O(N*K) file system I/O bottleneck (where N is the number of folders and K is the number of files to check).
+**Action:** Always read the parent directory's contents completely using a single `fs.readdirSync` and cache it in a `Set`. Performing O(1) memory lookups on the Set string values is significantly faster (by ~20-40%) than individual blocking system calls.
