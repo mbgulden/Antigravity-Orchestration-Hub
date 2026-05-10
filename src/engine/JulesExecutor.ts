@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { AgentContract, ContractManager } from './ContractManager';
 import { BudgetManager } from './BudgetManager';
 import { DashboardWebview } from '../ui/DashboardWebview';
@@ -45,9 +45,9 @@ export class JulesExecutor {
         fs.writeFileSync(dashboardPath, currentContent + appendText, 'utf8');
     }
 
-    private async _executeShellCommand(cwd: string, command: string): Promise<string> {
+    private async _executeShellCommand(cwd: string, command: string, args: string[]): Promise<string> {
         return new Promise((resolve, reject) => {
-            exec(command, { cwd }, (error, stdout, stderr) => {
+            execFile(command, args, { cwd, shell: false }, (error, stdout, stderr) => {
                 if (error) {
                     reject(error);
                 } else {
@@ -110,20 +110,20 @@ export class JulesExecutor {
 
             try {
                 if (options?.scoutBranch) {
-                    await this._executeShellCommand(cwd, `git checkout -b ${options.scoutBranch}`);
+                    await this._executeShellCommand(cwd, 'git', ['checkout', '-b', options.scoutBranch]);
                 }
                 
-                await this._executeShellCommand(cwd, 'git add .');
-                await this._executeShellCommand(cwd, `git commit -m "Auto-checkpoint & Context Sync for Jules Cloud Review [${contract.threadId}]"`);
+                await this._executeShellCommand(cwd, 'git', ['add', '.']);
+                await this._executeShellCommand(cwd, 'git', ['commit', '-m', `Auto-checkpoint & Context Sync for Jules Cloud Review [${contract.threadId}]`]);
             } catch (e) {
                 // Ignore empty-commit errors
             }
             
             if (options?.scoutBranch) {
-                await this._executeShellCommand(cwd, `git push origin ${options.scoutBranch}`);
-                await this._executeShellCommand(cwd, `git checkout -`);
+                await this._executeShellCommand(cwd, 'git', ['push', 'origin', options.scoutBranch]);
+                await this._executeShellCommand(cwd, 'git', ['checkout', '-']);
             } else {
-                await this._executeShellCommand(cwd, 'git push');
+                await this._executeShellCommand(cwd, 'git', ['push']);
             }
 
             let promptPayload = contract.taskDescription;
@@ -144,14 +144,11 @@ ${contract.taskDescription}
 You are bound to ExecutionID ${contract.threadId}. Ensure all your commits, artifact emission blocks, and final markdown pull request bodies lead with "[ExecutionState: ${contract.threadId}]" precisely.`;
             }
 
-            // Scrub the prompt so we don't break the OS exec string (quotes, tabs, and newlines)
-            const safePrompt = promptPayload.replace(/"/g, '\\"').replace(/\n/g, ' ').replace(/\r/g, ' ').replace(/\t/g, ' ');
-            
             // Step 2: Spawn Jules Remote worker 
             this._broadcastStream(contract.threadId, contract.role, 'Spawning Remote Cloud Session...');
             this._updateSwarmDashboard(`Executing 'jules remote new' with task definition...`);
             
-            const julesRes = await this._executeShellCommand(cwd, `jules remote new --repo . --session "${safePrompt}"`);
+            const julesRes = await this._executeShellCommand(cwd, 'jules', ['remote', 'new', '--repo', '.', '--session', promptPayload]);
             
             // Expected stdout: Session spawned! Session ID: sub-task-xyz
             // Or something similar. We log whatever Jules returns
