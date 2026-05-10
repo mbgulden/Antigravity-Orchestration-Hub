@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { AgentContract, ContractManager } from './ContractManager';
 import { JulesExecutor, JulesExecutionOptions } from './JulesExecutor';
 import { UiQueueProcessor } from './UiQueueProcessor';
@@ -38,9 +38,9 @@ export class ScoutCriticOrchestrator {
         });
     }
 
-    private async _executeShellCommand(cwd: string, command: string): Promise<string> {
+    private async _executeShellCommand(cwd: string, command: string, args: string[]): Promise<string> {
         return new Promise((resolve, reject) => {
-            exec(command, { cwd }, (error, stdout) => {
+            execFile(command, args, { cwd, shell: false }, (error, stdout) => {
                 if (error) reject(error);
                 else resolve(stdout.trim());
             });
@@ -249,8 +249,8 @@ When finished, output exactly [CRITIC_REVIEW_COMPLETE].
             }
             const featureBranch = `feature/${originalThreadId}-impl`;
             console.log(`[ScoutCritic] Creating feature branch: ${featureBranch} from scout branch`);
-            await this._executeShellCommand(this._workspaceRoot, `git fetch origin`);
-            await this._executeShellCommand(this._workspaceRoot, `git checkout -b ${featureBranch} origin/${review.authorizedPath}`);
+            await this._executeShellCommand(this._workspaceRoot, 'git', ['fetch', 'origin']);
+            await this._executeShellCommand(this._workspaceRoot, 'git', ['checkout', '-b', featureBranch, `origin/${review.authorizedPath}`]);
             vscode.window.showInformationMessage(`[ScoutCritic] Fast-forwarded to feature branch: ${featureBranch}. Ready for implementation.`);
             this._notifySupervisor('PATH_AUTHORIZED', originalThreadId, review);
 
@@ -277,8 +277,8 @@ When finished, output exactly [CRITIC_REVIEW_COMPLETE].
         if (specificThreadId) {
             const b = `scout/${specificThreadId}`;
             try {
-                await this._executeShellCommand(this._workspaceRoot, `git push origin --delete ${b}`);
-                await this._executeShellCommand(this._workspaceRoot, `git branch -D ${b}`);
+                await this._executeShellCommand(this._workspaceRoot, 'git', ['push', 'origin', '--delete', b]);
+                await this._executeShellCommand(this._workspaceRoot, 'git', ['branch', '-D', b]);
                 deletedBranches.push(b);
             } catch (e: any) {
                 console.error(`[ScoutCritic] Could not delete branch ${b}: ${e.message}`);
