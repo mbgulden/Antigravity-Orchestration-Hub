@@ -1311,7 +1311,7 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
             <div className="modal-content glass-panel" style={{ width: '600px', maxWidth: '90vw' }}>
                 <div className="modal-header">
                     <h2><Activity size={18} /> Global System Settings</h2>
-                    <button className="close-btn" onClick={onClose}><X size={18} /></button>
+                    <button className="close-btn" aria-label="Close settings" onClick={onClose}><X size={18} /></button>
                 </div>
                 
                 <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', marginBottom: '16px', padding: '0 24px' }}>
