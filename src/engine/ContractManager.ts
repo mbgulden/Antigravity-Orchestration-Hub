@@ -87,6 +87,9 @@ export class ContractManager {
 
     /**
      * Writes a new contract for a worker agent.
+     * Persists the agent's boundaries and objectives to disk to ensure they are available to the orchestrator across restarts and system crashes.
+     *
+     * @param contract The complete configuration object defining the worker's scope and persona.
      */
     public createContract(contract: AgentContract): void {
         const dir = this._getContractsDirPath();
@@ -98,6 +101,10 @@ export class ContractManager {
 
     /**
      * Retrieves an existing contract for a worker agent.
+     * Required by the system at runtime to validate an agent's current boundaries and ensure they haven't been maliciously altered in memory.
+     *
+     * @param threadId The unique thread identifier associated with the contract.
+     * @returns The parsed AgentContract if it exists on disk, or null if the file is missing or corrupted.
      */
     public getContract(threadId: string): AgentContract | null {
         const dir = this._getContractsDirPath();
@@ -118,6 +125,9 @@ export class ContractManager {
 
     /**
      * Retrieves all contracts in the directory.
+     * Used by the Orchestrator to monitor all active workers and ensure system-wide resource boundaries (like total budget limits) are maintained.
+     *
+     * @returns An array of all currently active AgentContracts found on disk.
      */
     public getAllContracts(): AgentContract[] {
         const dir = this._getContractsDirPath();
@@ -141,6 +151,9 @@ export class ContractManager {
 
     /**
      * Deletes a contract once a worker has completed its task.
+     * Acts as the formal teardown signal to the Orchestrator that the worker's thread can be safely terminated and its resources reclaimed.
+     *
+     * @param threadId The unique thread identifier associated with the contract to delete.
      */
     public resolveContract(threadId: string): void {
         const dir = this._getContractsDirPath();
@@ -158,6 +171,10 @@ export class ContractManager {
      * Phase B1: Now injects the persona's full system prompt (including HARD
      * RESTRICTIONS) from the Persona Registry, giving every agent a
      * production-grade, scoped identity instead of a generic role string.
+     * This ensures the LLM intrinsically understands and respects its specific domain limits and access controls before evaluating any user input.
+     *
+     * @param contract The agent's contract containing allowed directories, persona, and task details.
+     * @returns The generated system prompt string, formatted with all required constraints and context.
      */
     public generateEnforcementPrompt(contract: AgentContract): string {
         let prompt = `[SYSTEM OVERRIDE: SWARM CONTRACT ENFORCEMENT]\n\n`;
