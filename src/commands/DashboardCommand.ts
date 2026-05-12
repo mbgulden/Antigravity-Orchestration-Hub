@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { StateManager } from '../state/StateManager';
 import { ContextTracker } from '../engine/ContextTracker';
-import { DashboardWebview } from '../ui/DashboardWebview';
+import { DashboardWebview } from '../ui/dashboard/DashboardWebview';
 
 export function registerDashboardCommand(
     stateManager: StateManager,

@@ -6,7 +6,7 @@ import { BanList } from './security/BanList';
 import { Watchdog } from './engine/Watchdog';
 import { ContextTracker } from './engine/ContextTracker';
 import { HandoffProtocol } from './engine/HandoffProtocol';
-import { DashboardWebview } from './ui/DashboardWebview';
+import { DashboardWebview } from './ui/dashboard/DashboardWebview';
 import { SystemOptimizer } from './engine/SystemOptimizer';
 import { SwarmLockManager } from './engine/SwarmLockManager';
 import { ContractManager } from './engine/ContractManager';

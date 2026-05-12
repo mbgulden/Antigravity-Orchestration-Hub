@@ -6,7 +6,7 @@ import { AgentContract, ContractManager } from './ContractManager';
 import { BoltOnRegistry } from '../boltons/BoltOnRegistry';
 import { BudgetManager } from './BudgetManager';
 import { ZeroTrustValidator } from '../security/ZeroTrustValidator';
-import { DashboardWebview } from '../ui/DashboardWebview';
+import { DashboardWebview } from '../ui/dashboard/DashboardWebview';
 import { TelemetryRouter } from '../loggers/TelemetryRouter';
 import { ExecutionNodeState, StandardStateMessage } from './StandardStateSchema';
 

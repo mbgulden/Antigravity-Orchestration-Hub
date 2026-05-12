@@ -4,7 +4,7 @@ import * as path from 'path';
 import { exec } from 'child_process';
 import { AgentContract, ContractManager } from './ContractManager';
 import { BudgetManager } from './BudgetManager';
-import { DashboardWebview } from '../ui/DashboardWebview';
+import { DashboardWebview } from '../ui/dashboard/DashboardWebview';
 import { TelemetryRouter } from '../loggers/TelemetryRouter';
 
 export interface JulesExecutionOptions {
