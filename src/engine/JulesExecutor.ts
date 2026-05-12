@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { AgentContract, ContractManager } from './ContractManager';
 import { BudgetManager } from './BudgetManager';
 import { DashboardWebview } from '../ui/DashboardWebview';
@@ -144,14 +144,19 @@ ${contract.taskDescription}
 You are bound to ExecutionID ${contract.threadId}. Ensure all your commits, artifact emission blocks, and final markdown pull request bodies lead with "[ExecutionState: ${contract.threadId}]" precisely.`;
             }
 
-            // Scrub the prompt so we don't break the OS exec string (quotes, tabs, and newlines)
-            const safePrompt = promptPayload.replace(/"/g, '\\"').replace(/\n/g, ' ').replace(/\r/g, ' ').replace(/\t/g, ' ');
-            
             // Step 2: Spawn Jules Remote worker 
             this._broadcastStream(contract.threadId, contract.role, 'Spawning Remote Cloud Session...');
             this._updateSwarmDashboard(`Executing 'jules remote new' with task definition...`);
             
-            const julesRes = await this._executeShellCommand(cwd, `jules remote new --repo . --session "${safePrompt}"`);
+            const julesRes = await new Promise<string>((resolve, reject) => {
+                execFile('jules', ['remote', 'new', '--repo', '.', '--session', promptPayload], { cwd, shell: false }, (error, stdout) => {
+                    if (error) {
+                        reject(error);
+                    } else {
+                        resolve(stdout.trim());
+                    }
+                });
+            });
             
             // Expected stdout: Session spawned! Session ID: sub-task-xyz
             // Or something similar. We log whatever Jules returns
