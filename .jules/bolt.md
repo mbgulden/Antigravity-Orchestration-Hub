@@ -12,3 +12,7 @@
 ## 2024-04-16 - ReactFlow Nodes and Edges Re-renders
 **Learning:** Creating complex object arrays like nodes and edges directly in the render body of a component causes them to be recreated on every render. For components like `ReactFlow`, receiving new object references (even if the structural data is the same) forces the entire graph to recalculate and re-render, leading to lag when parent components re-render frequently.
 **Action:** Always wrap derived structural object arrays passed to heavy child components like `ReactFlow` in `useMemo` with appropriate dependency arrays to preserve referential equality and prevent unnecessary diff calculations.
+
+## 2024-05-12 - Readdir and Set for Bulk File Existence Checks
+**Learning:** When refactoring code to check the existence of multiple files within a directory in Node.js, reading the directory once using `fs.readdirSync` and caching the contents in a `Set` is significantly faster and more performant than performing individual `fs.existsSync` calls for each file. This avoids repeatedly hitting the disk.
+**Action:** Replace multiple `fs.existsSync` calls checking files in the same directory with a single `fs.readdirSync` and check existence using `Set.has()`.
