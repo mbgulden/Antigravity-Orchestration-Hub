@@ -111,6 +111,15 @@ export class LineageManager {
             const planPath = path.join(folderPath, 'implementation_plan.md');
             const walkPath = path.join(folderPath, 'walkthrough.md');
 
+            // ⚡ Bolt Optimization: Cache directory contents in a Set for O(1) lookups
+            // instead of repeatedly polling the disk with fs.existsSync
+            let folderFiles = new Set<string>();
+            try {
+                folderFiles = new Set(fs.readdirSync(folderPath));
+            } catch (e) {
+                console.debug('[Sovereign Audit] Failed to read folder contents:', e);
+            }
+
             let title = `Conversation ${folderId.substring(0, 8)}`;
             let status: 'Completed' | 'In Progress' | 'Needs Input' = 'Needs Input';
             let progressPct = 0;
@@ -123,7 +132,7 @@ export class LineageManager {
             } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
 
             // Heuristic 1: Is it completed?
-            if (fs.existsSync(walkPath)) {
+            if (folderFiles.has('walkthrough.md')) {
                 status = 'Completed';
                 progressPct = 100;
 
@@ -135,7 +144,7 @@ export class LineageManager {
                 } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
             // Heuristic 2: Is it in progress?
-            else if (fs.existsSync(taskPath)) {
+            else if (folderFiles.has('task.md')) {
                 status = 'In Progress';
                 try {
                     const content = fs.readFileSync(taskPath, 'utf8');
@@ -160,7 +169,7 @@ export class LineageManager {
                 } catch (e) { console.debug('[Sovereign Audit] Silenced Ex:', e); }
             }
             // Heuristic 3: Planning Phase
-            else if (fs.existsSync(planPath)) {
+            else if (folderFiles.has('implementation_plan.md')) {
                 status = 'Needs Input';
                 try {
                     const content = fs.readFileSync(planPath, 'utf8');
