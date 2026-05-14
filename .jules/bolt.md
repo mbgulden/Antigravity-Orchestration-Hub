@@ -12,3 +12,6 @@
 ## 2024-04-16 - ReactFlow Nodes and Edges Re-renders
 **Learning:** Creating complex object arrays like nodes and edges directly in the render body of a component causes them to be recreated on every render. For components like `ReactFlow`, receiving new object references (even if the structural data is the same) forces the entire graph to recalculate and re-render, leading to lag when parent components re-render frequently.
 **Action:** Always wrap derived structural object arrays passed to heavy child components like `ReactFlow` in `useMemo` with appropriate dependency arrays to preserve referential equality and prevent unnecessary diff calculations.
+## 2024-05-18 - Avoid HTML String Concatenation in V8 UI loops
+**Learning:** Building large HTML template strings using repeated `+=` string concatenation inside UI component map/forEach loops creates thousands of intermediate string objects. When re-rendering, this spikes memory allocation and triggers frequent V8 garbage collection pauses, causing noticeable UI jank in the Extension Host.
+**Action:** Always pre-allocate an array (`let htmlParts = []`), use `.push()` in loops, and finish with `.join('')`. For simple mappings, use `array.map(item => \`<html\>\`).join('')`. This allows V8 to calculate the total string size once before allocation.

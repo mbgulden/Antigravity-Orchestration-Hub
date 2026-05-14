@@ -188,15 +188,17 @@ export class DashboardWebview {
         const activeOrNeedsInput = conversations.filter(c => c.status !== 'Completed');
         const completed = conversations.filter(c => c.status === 'Completed');
 
-        let html = '';
+        // Optimization: Use array buffer and .join('') instead of += string concatenation
+        // to minimize V8 memory allocation and garbage collection overhead during UI loop renders.
+        let htmlParts: string[] = [];
 
         // Active AI Assignments Section
-        html += `<div class="card" style="border-top: 3px solid var(--vscode-terminal-ansiYellow);">
+        htmlParts.push(`<div class="card" style="border-top: 3px solid var(--vscode-terminal-ansiYellow);">
             <h2 style="margin-top: 0;">⚡ Active AI Assignments</h2>
-            <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 15px;">A 10,000 ft view over all global Antigravity brain activity. Click an assignment to instantly jump into its tracking folder.</p>`;
+            <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 15px;">A 10,000 ft view over all global Antigravity brain activity. Click an assignment to instantly jump into its tracking folder.</p>`);
 
         if (activeOrNeedsInput.length === 0) {
-            html += `<div class="node-child"><p><i>No active or pending assignments found.</i></p></div>`;
+            htmlParts.push(`<div class="node-child"><p><i>No active or pending assignments found.</i></p></div>`);
         } else {
             const activeListHtml = activeOrNeedsInput.map((conv, index) => {
                 const isHidden = index >= 5 ? 'display: none;' : '';
@@ -242,28 +244,28 @@ export class DashboardWebview {
                 `;
             }).join('');
 
-            html += `<div id="active-assignments-list">${activeListHtml}</div>`;
+            htmlParts.push(`<div id="active-assignments-list">${activeListHtml}</div>`);
 
             if (activeOrNeedsInput.length > 5) {
-                html += `
+                htmlParts.push(`
                 <button id="toggle-active-btn" class="btn-clear" style="margin-top: 15px; width: 100%; background: var(--vscode-editor-background); border: 1px solid var(--vscode-widget-border);" onclick="toggleActiveThreads()">
                     ▼ Show all ${activeOrNeedsInput.length} Active Assignments
                 </button>
-                `;
+                `);
             }
         }
-        html += `</div>`; // Close card
+        htmlParts.push(`</div>`); // Close card
 
 
         // Completed Archive Section
-        html += `<div class="card" style="border-top: 3px solid var(--vscode-terminal-ansiGreen);">
+        htmlParts.push(`<div class="card" style="border-top: 3px solid var(--vscode-terminal-ansiGreen);">
             <h2 style="margin-top: 0;">📚 Completed Archive</h2>
-            <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 15px;">Global history of successfully resolved conversation intents.</p>`;
+            <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 15px;">Global history of successfully resolved conversation intents.</p>`);
 
         if (completed.length === 0) {
-            html += `<div class="node-child" style="padding-left: 15px; margin-top: 10px;">
+            htmlParts.push(`<div class="node-child" style="padding-left: 15px; margin-top: 10px;">
                         <p><i>No completed global conversations found.</i></p>
-                    </div>`;
+                    </div>`);
         } else {
             const completedListHtml = completed.map((conv, index) => {
                 const isHidden = index >= 5 ? 'display: none;' : '';
@@ -282,23 +284,23 @@ export class DashboardWebview {
                 `;
             }).join('');
 
-            html += `<div id="completed-assignments-list">${completedListHtml}</div>`;
+            htmlParts.push(`<div id="completed-assignments-list">${completedListHtml}</div>`);
 
             if (completed.length > 5) {
-                html += `
+                htmlParts.push(`
                 <button id="toggle-completed-btn" class="btn-clear" style="margin-top: 15px; width: 100%; background: var(--vscode-editor-background); border: 1px solid var(--vscode-widget-border);" onclick="toggleCompletedThreads()">
                     ▼ Show all ${completed.length} Completed Projects
                 </button>
-                `;
+                `);
             }
         }
 
-        html += `<div style="border-top: 1px dashed var(--vscode-editorGroup-border); padding-top: 15px; margin-top: 20px;">
+        htmlParts.push(`<div style="border-top: 1px dashed var(--vscode-editorGroup-border); padding-top: 15px; margin-top: 20px;">
                 <button class="btn-clear" onclick="clearLineage()">Clear Native Lineage Data</button>
             </div>
-        </div>`; // Close card
+        </div>`); // Close card
 
-        return html;
+        return htmlParts.join('');
     }
 
     private _generateSvgSparkline(data: { timestamp: number, tokens: number }[]): string {
