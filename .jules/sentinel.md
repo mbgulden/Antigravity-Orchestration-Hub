@@ -1,0 +1,4 @@
+## 2024-05-14 - Timing Attack in Token Comparison
+**Vulnerability:** A simple string equality operator (`===`) was used to verify authorization tokens in a webhook endpoint (`src/engine/HandoffProtocol.ts`), making it susceptible to timing attacks.
+**Learning:** In Node.js, simple string comparisons terminate early upon encountering the first mismatching character, leaking token prefix information via execution time. Furthermore, instantiating Buffers and doing authentication work outside of the HTTP verb/route check adds unnecessary overhead to all requests.
+**Prevention:** Use `crypto.timingSafeEqual` for all sensitive token/password comparisons. Ensure lengths are identical prior to comparison since `timingSafeEqual` throws on length mismatch. Move authentication and associated object allocation inside the specific route's if-block to minimize overhead.

@@ -264,11 +264,19 @@ export class HandoffProtocol {
             let timer: NodeJS.Timeout;
 
             const server = http.createServer((req, res) => {
-                const authHeader = req.headers.authorization;
-                const expectedAuth = `Bearer ${requiredToken}`;
-
                 if (req.method === 'POST' && req.url === '/api/yield') {
-                    if (authHeader === expectedAuth) {
+                    const authHeader = req.headers.authorization || '';
+                    const expectedAuth = `Bearer ${requiredToken}`;
+
+                    const headerBuf = Buffer.from(authHeader);
+                    const expectedBuf = Buffer.from(expectedAuth);
+
+                    let isAuthorized = false;
+                    if (headerBuf.length === expectedBuf.length) {
+                        isAuthorized = crypto.timingSafeEqual(headerBuf, expectedBuf);
+                    }
+
+                    if (isAuthorized) {
                         res.writeHead(200, { 'Content-Type': 'application/json' });
                         res.end(JSON.stringify({ status: "accepted" }));
 
