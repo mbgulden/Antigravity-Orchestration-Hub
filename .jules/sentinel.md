@@ -1,0 +1,4 @@
+## 2024-05-24 - Node.js Command Injection Prevention
+**Vulnerability:** Use of `child_process.exec` with interpolated strings (e.g., `git commit -m "[${threadId}]"`, `jules remote new --session "${safePrompt}"`) across execution engines (`JulesExecutor.ts`, `HandoffProtocol.ts`).
+**Learning:** `exec` spawns a shell (`/bin/sh` or `cmd.exe`) which evaluates shell metacharacters inside interpolated variables. A malicious user or tainted prompt payload can inject arbitrary system commands. Custom string sanitization (like `.replace(/"/g, '\\"')`) is brittle and insufficient.
+**Prevention:** Always use `child_process.execFile` or `child_process.spawn` with an array of arguments and `{ shell: false }`. This passes arguments directly to the executable without shell interpretation, naturally neutralizing command injection vectors.

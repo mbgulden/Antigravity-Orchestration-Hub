@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import * as http from 'http';
 import * as crypto from 'crypto';
 import { StateManager } from '../state/StateManager';
@@ -27,11 +27,11 @@ export class HandoffProtocol {
     /**
      * Helper to execute shell commands within the workspace
      */
-    private async executeShellCommand(cwd: string, command: string): Promise<string> {
+    private async executeShellCommand(cwd: string, command: string, args: string[] = []): Promise<string> {
         return new Promise((resolve, reject) => {
-            exec(command, { cwd }, (error, stdout, stderr) => {
+            execFile(command, args, { cwd, shell: false }, (error, stdout, stderr) => {
                 if (error) {
-                    console.warn(`[Auto-Continue] Shell command failed: ${command}`, stderr);
+                    console.warn(`[Auto-Continue] Shell command failed: ${command} ${args.join(' ')}`, stderr);
                     reject(error);
                 } else {
                     resolve(stdout.trim());
@@ -50,15 +50,15 @@ export class HandoffProtocol {
 
             // Check if there are changes
             try {
-                await this.executeShellCommand(workspacePath, 'git diff-index --quiet HEAD --');
+                await this.executeShellCommand(workspacePath, 'git', ['diff-index', '--quiet', 'HEAD', '--']);
                 return; // Exit code 0 means no changes
             } catch (e) {
                 // Exit code 1 means there ARE changes, continue to commit
             }
 
             console.log(`[Auto-Continue] Capturing Git Snapshot for Handoff ${threadId}...`);
-            await this.executeShellCommand(workspacePath, 'git add .');
-            await this.executeShellCommand(workspacePath, `git commit -m "Auto-Continue Handoff Snapshot [${threadId}]"`);
+            await this.executeShellCommand(workspacePath, 'git', ['add', '.']);
+            await this.executeShellCommand(workspacePath, 'git', ['commit', '-m', `Auto-Continue Handoff Snapshot [${threadId}]`]);
             vscode.window.showInformationMessage(`Auto-Continue: Safely snapshotted codebase to Git before Handoff.`);
 
         } catch (e) {
