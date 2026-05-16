@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import { TelemetryRouter } from '../loggers/TelemetryRouter';
 
 export interface FileLock {
     filePath: string;
@@ -171,7 +172,7 @@ export class SwarmLockManager {
         });
 
         this._writeLocks(locks);
-        console.log(`[SwarmLockManager] Lock acquired on ${path.basename(filePath)} by ${agentId}`);
+        TelemetryRouter.routeEvent('system', { level: 'info', message: `[SwarmLockManager] Lock acquired on ${path.basename(filePath)} by ${agentId}` });
         return true;
     }
 
@@ -186,7 +187,7 @@ export class SwarmLockManager {
 
         if (locks.length !== updatedLocks.length) {
             this._writeLocks(updatedLocks);
-            console.log(`[SwarmLockManager] Lock released on ${path.basename(filePath)} by ${agentId}`);
+            TelemetryRouter.routeEvent('system', { level: 'info', message: `[SwarmLockManager] Lock released on ${path.basename(filePath)} by ${agentId}` });
         }
     }
 
@@ -199,7 +200,7 @@ export class SwarmLockManager {
 
         if (locks.length !== updatedLocks.length) {
             this._writeLocks(updatedLocks);
-            console.log(`[SwarmLockManager] Released all locks for agent ${agentId}`);
+            TelemetryRouter.routeEvent('system', { level: 'info', message: `[SwarmLockManager] Released all locks for agent ${agentId}` });
         }
     }
 
