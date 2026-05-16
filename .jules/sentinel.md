@@ -1,0 +1,4 @@
+## 2024-05-24 - Command Injection Vulnerability in exec() calls
+**Vulnerability:** Use of `child_process.exec()` with concatenated unescaped strings in multiple files (`JulesExecutor.ts`, `ProcessScanner.ts`, etc.). In `JulesExecutor.ts`, `safePrompt` is constructed by escaping quotes, but this is insufficient to prevent command injection in the shell command: `jules remote new --repo . --session "${safePrompt}"`. A user-controlled payload could use `$()` or backticks to execute arbitrary code.
+**Learning:** `child_process.exec()` evaluates commands within a shell (`/bin/sh` or `cmd.exe`). Simple string replacement for quotes does not secure against command injection.
+**Prevention:** Always use `child_process.spawn()` or `child_process.execFile()` with arguments passed as an array and `shell: false`. This avoids shell interpolation completely.
