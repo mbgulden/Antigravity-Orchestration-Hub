@@ -12,3 +12,7 @@
 ## 2024-04-16 - ReactFlow Nodes and Edges Re-renders
 **Learning:** Creating complex object arrays like nodes and edges directly in the render body of a component causes them to be recreated on every render. For components like `ReactFlow`, receiving new object references (even if the structural data is the same) forces the entire graph to recalculate and re-render, leading to lag when parent components re-render frequently.
 **Action:** Always wrap derived structural object arrays passed to heavy child components like `ReactFlow` in `useMemo` with appropriate dependency arrays to preserve referential equality and prevent unnecessary diff calculations.
+
+## 2024-05-16 - File System Redundancy in Loops
+**Learning:** Performing repeated `fs.existsSync` calls for multiple individual files inside a directory loop creates significant system call overhead.
+**Action:** When evaluating the presence of several files in the same directory, execute a single `fs.readdirSync` to retrieve all contents, store them in a `Set`, and use `Set.has()` for O(1) in-memory lookups to dramatically reduce I/O blockage.
