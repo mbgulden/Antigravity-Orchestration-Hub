@@ -47,7 +47,7 @@ export class SystemOptimizer implements vscode.Disposable {
         // If Context Health drops (simulating heavy load >= 85%), trigger RAM flush natively
         if (healthPct >= 85) {
             console.log(`[SystemOptimizer] Context Health is critical (${Math.round(healthPct)}%). Triggering background RAM flush.`);
-            cp.exec(`schtasks /run /tn "Antigravity_RAM_Clear"`, (error) => {
+            cp.execFile("schtasks", ["/run", "/tn", "Antigravity_RAM_Clear"], (error) => {
                 if (error) {
                     console.debug("[SystemOptimizer] RAM flush failed or task not installed.");
                 } else {

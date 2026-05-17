@@ -14,7 +14,7 @@ export function registerRAMFlushCommand(context: vscode.ExtensionContext): vscod
             progress.report({ message: "Flushing Standby Memory Cache..." });
 
             return new Promise<void>((resolve) => {
-                cp.exec(`schtasks /run /tn "${taskName}"`, (error, stdout, stderr) => {
+                cp.execFile("schtasks", ["/run", "/tn", taskName], (error, stdout, stderr) => {
                     if (error) {
                         // The user probably hasn't installed the scheduled task yet.
                         vscode.window.showWarningMessage('Please install the RAM Optimizer first by running `Install-RAMOptimizer.ps1` from the .agents/skills/ram_optimizer directory as Administrator.', 'Copy Path').then(selection => {

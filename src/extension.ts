@@ -288,7 +288,7 @@ export function activate(context: vscode.ExtensionContext) {
         const scriptPath = path.join(workspaceFolders[0].uri.fsPath, '.agents', 'skills', 'native_supersmooth_patcher', 'scripts', 'patch.js');
         if (fs.existsSync(scriptPath)) {
             vscode.window.showInformationMessage("Antigravity: Verifying Native OS-Level patches for seamless auto-run...");
-            cp.exec(`node "${scriptPath}"`, (err, stdout, stderr) => {
+            cp.execFile("node", [scriptPath], (err, stdout, stderr) => {
                 if (err) {
                     vscode.window.showErrorMessage(`Native Patcher Failed: ${err.message}`);
                 } else {
