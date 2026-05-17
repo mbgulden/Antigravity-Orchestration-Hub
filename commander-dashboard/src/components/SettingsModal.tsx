@@ -1214,7 +1214,7 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
                 .then(r => r.json())
                 .then(data => {
                     const keysObj: Record<string, string> = {};
-                    data.forEach((row: any) => {
+                    data.forEach((row: {key: string, value: string}) => {
                         keysObj[row.key] = row.value;
                     });
                     setApiKeys(keysObj);
@@ -1233,7 +1233,7 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
             fetch(`${apiUrl}/api/dashboard/metrics`)
                 .then(r => r.json())
                 .then(data => {
-                    data.forEach((m:any) => {
+                    data.forEach((m: {key: string, value: string}) => {
                         if(m.key === 'TDD_MIN_COVERAGE') setTddCoverage(parseInt(m.value) || 85);
                         if(m.key === 'LINTER_STRICTNESS') setLinterStrictness(m.value || "Maximum");
                         if(m.key === 'VERIFICATION_CHECKLIST') setVerificationChecklist(m.value || "");
@@ -1311,7 +1311,7 @@ Payload Integrity: All API endpoints must return a strictly typed JSON structure
             <div className="modal-content glass-panel" style={{ width: '600px', maxWidth: '90vw' }}>
                 <div className="modal-header">
                     <h2><Activity size={18} /> Global System Settings</h2>
-                    <button className="close-btn" onClick={onClose}><X size={18} /></button>
+                    <button className="close-btn" onClick={onClose} aria-label="Close settings"><X size={18} /></button>
                 </div>
                 
                 <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', marginBottom: '16px', padding: '0 24px' }}>

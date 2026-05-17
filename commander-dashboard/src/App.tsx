@@ -73,7 +73,7 @@ function App() {
   useEffect(() => {
     if (isSettingsOpen) return;
     fetch(`${API_BASE}/api/config/keys`).then(r=>r.json()).then(data => {
-      const pat = data.find((d:any) => d.key === 'github_pat')?.value;
+      const pat = data.find((d: {key: string, value: string}) => d.key === 'github_pat')?.value;
       if(pat) {
         fetch('https://api.github.com/user/repos?per_page=100&sort=updated', {
           headers: {'Authorization': `Bearer ${pat}`}
@@ -138,7 +138,7 @@ function App() {
                     syncDashboard();
                     addToast("Vision Payload amended into Swarm Context", "success");
                 }
-            } catch(e) {}
+            } catch { /* ignore */ }
         };
         
         sse.onerror = () => {
@@ -211,7 +211,7 @@ function App() {
             files: files || []
         })
       });
-    } catch (e) {
+    } catch (e: unknown) {
       console.error(`Dispatch failed:`, e);
     }
   };
@@ -223,7 +223,7 @@ function App() {
         body: JSON.stringify({ id: agentId, llm_router: model })
       });
       setAgents(prev => prev.map(a => a.id === agentId ? { ...a, llm_router: model } : a));
-    } catch (e) {
+    } catch (e: unknown) {
       console.error('Failed to route agent inference:', e);
     }
   };
