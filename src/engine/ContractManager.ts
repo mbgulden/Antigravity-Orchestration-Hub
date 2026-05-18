@@ -86,7 +86,11 @@ export class ContractManager {
     }
 
     /**
-     * Writes a new contract for a worker agent.
+     * Writes a new contract for a worker agent to persist its execution boundaries.
+     * This is required because the Swarm orchestrator delegates tasks asynchronously,
+     * and the worker needs a localized configuration file to boot up with strict constraints.
+     *
+     * @param contract The agent contract object containing configuration and limits.
      */
     public createContract(contract: AgentContract): void {
         const dir = this._getContractsDirPath();
@@ -98,6 +102,10 @@ export class ContractManager {
 
     /**
      * Retrieves an existing contract for a worker agent.
+     * Called during agent initialization or state recovery to load the established boundaries.
+     *
+     * @param threadId The unique identifier of the execution thread.
+     * @returns The deserialized contract if found, or null if it does not exist or fails to parse.
      */
     public getContract(threadId: string): AgentContract | null {
         const dir = this._getContractsDirPath();
@@ -118,6 +126,9 @@ export class ContractManager {
 
     /**
      * Retrieves all contracts in the directory.
+     * Used by the Orchestrator to monitor active threads and clean up orphaned states.
+     *
+     * @returns An array of all active AgentContracts parsed from the file system.
      */
     public getAllContracts(): AgentContract[] {
         const dir = this._getContractsDirPath();
@@ -141,6 +152,9 @@ export class ContractManager {
 
     /**
      * Deletes a contract once a worker has completed its task.
+     * Crucial for signaling task completion to the orchestrator and freeing up concurrent execution slots.
+     *
+     * @param threadId The unique identifier of the execution thread whose contract should be removed.
      */
     public resolveContract(threadId: string): void {
         const dir = this._getContractsDirPath();
