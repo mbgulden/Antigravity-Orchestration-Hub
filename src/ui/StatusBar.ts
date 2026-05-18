@@ -73,7 +73,6 @@ export class StatusBar implements vscode.Disposable {
      * Updates the UI text and icon based on the current state and context health
      */
     public update() {
-        const appName = vscode.env.appName || 'the editor';
         
         if (this._multipleWindows) {
             this._cdpItem.text = `$(warning) Native Backdoor (Conflict)`;
