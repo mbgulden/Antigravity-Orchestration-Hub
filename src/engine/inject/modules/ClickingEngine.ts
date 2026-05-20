@@ -169,13 +169,22 @@ export function clickAcceptButtons(): number {
         const freeState = (window as any).__autoAcceptFreeState || {};
         const now = Date.now();
         if ((freeState.lastExpandClickAt || 0) + 1200 <= now) {
+            const expandNeighborsMap = new Map<HTMLElement, HTMLElement[]>();
             for (const btn of allActionButtons) {
                 const text = getActionText(btn);
                 if (!/\bexpand\b/i.test(text) || /\bexpand\s+all\b/i.test(text)) continue;
 
                 const container = findActionContext(btn) || btn.parentElement as HTMLElement;
                 const ctxText = getActionText(container || btn);
-                const neighbors = container ? Array.from(container.querySelectorAll(ACTION_NODE_SELECTOR)) as HTMLElement[] : [];
+                let neighbors: HTMLElement[] = [];
+                if (container) {
+                    if (expandNeighborsMap.has(container)) {
+                        neighbors = expandNeighborsMap.get(container)!;
+                    } else {
+                        neighbors = Array.from(container.querySelectorAll(ACTION_NODE_SELECTOR)) as HTMLElement[];
+                        expandNeighborsMap.set(container, neighbors);
+                    }
+                }
                 const hasRunOrReject = neighbors.some(el => {
                     const t = getActionText(el);
                     return isRunActionText(t) || /\breject\b/i.test(t) || /\balways\s+run\b/i.test(t);
@@ -194,6 +203,7 @@ export function clickAcceptButtons(): number {
 
     // ─── PHASE 1.57: "Ask every time" Allow buttons ─────────────
     if (hasStepInputMarkers()) {
+        const allowNeighborsMap = new Map<HTMLElement, HTMLElement[]>();
         for (const btn of allActionButtons) {
             const text = getActionText(btn);
             const isAllowAction = /\ballow\b/i.test(text) || /\bapprove\b/i.test(text) || /\bgrant\b/i.test(text);
@@ -202,7 +212,15 @@ export function clickAcceptButtons(): number {
 
             const container = findActionContext(btn) || btn.parentElement as HTMLElement;
             const ctxText = getActionText(container || btn);
-            const neighbors = container ? Array.from(container.querySelectorAll(ACTION_NODE_SELECTOR)) as HTMLElement[] : [];
+            let neighbors: HTMLElement[] = [];
+            if (container) {
+                if (allowNeighborsMap.has(container)) {
+                    neighbors = allowNeighborsMap.get(container)!;
+                } else {
+                    neighbors = Array.from(container.querySelectorAll(ACTION_NODE_SELECTOR)) as HTMLElement[];
+                    allowNeighborsMap.set(container, neighbors);
+                }
+            }
             const hasReject = neighbors.some(el => /\breject\b|\bdeny\b|\bcancel\b/i.test(getActionText(el)));
             const hasInput = ['step requires input', 'ask every time', 'requires input', 'permission', 'browser'].some(m => ctxText.includes(m));
 

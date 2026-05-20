@@ -12,3 +12,6 @@
 ## 2024-04-16 - ReactFlow Nodes and Edges Re-renders
 **Learning:** Creating complex object arrays like nodes and edges directly in the render body of a component causes them to be recreated on every render. For components like `ReactFlow`, receiving new object references (even if the structural data is the same) forces the entire graph to recalculate and re-render, leading to lag when parent components re-render frequently.
 **Action:** Always wrap derived structural object arrays passed to heavy child components like `ReactFlow` in `useMemo` with appropriate dependency arrays to preserve referential equality and prevent unnecessary diff calculations.
+## 2024-05-20 - N+1 querySelectorAll Caching
+**Learning:** In high-frequency UI injection loops (like `ClickingEngine.ts`), calling `container.querySelectorAll(ACTION_NODE_SELECTOR)` repeatedly on the same container node for multiple target child buttons causes a severe N+1 DOM query bottleneck, lagging the extension host significantly during auto-accept flows.
+**Action:** Cache the results of `querySelectorAll` lookups using a `Map<HTMLElement, HTMLElement[]>` keyed by the container element within the local evaluation loop to ensure `O(1)` access for sibling elements.
