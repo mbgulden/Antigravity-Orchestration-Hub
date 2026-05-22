@@ -268,7 +268,11 @@ export class HandoffProtocol {
                 const expectedAuth = `Bearer ${requiredToken}`;
 
                 if (req.method === 'POST' && req.url === '/api/yield') {
-                    if (authHeader === expectedAuth) {
+                    const providedAuth = authHeader || '';
+                    const expectedBuffer = Buffer.from(expectedAuth, 'utf8');
+                    const providedBuffer = Buffer.from(providedAuth, 'utf8');
+
+                    if (expectedBuffer.length === providedBuffer.length && crypto.timingSafeEqual(expectedBuffer, providedBuffer)) {
                         res.writeHead(200, { 'Content-Type': 'application/json' });
                         res.end(JSON.stringify({ status: "accepted" }));
 
