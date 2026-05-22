@@ -152,7 +152,7 @@ export function MegaStream({ thoughtStream, onDispatchAction, agents }: MegaStre
               <div key={i} style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '6px', fontSize: '11px', display: 'flex', gap: '8px', alignItems: 'center' }}>
                  {file.type.startsWith('image/') ? <img src={file.dataURL} alt={file.name} style={{ width: '20px', height: '20px', objectFit: 'cover', borderRadius: '2px' }} /> : <Paperclip size={14} color="var(--text-secondary)"/>}
                  <span style={{ maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
-                 <button onClick={() => setAttachedFiles(prev => prev.filter((_, idx) => idx !== i))} style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer' }}><X size={14}/></button>
+                 <button onClick={() => setAttachedFiles(prev => prev.filter((_, idx) => idx !== i))} aria-label="Remove attached file" title="Remove attached file" style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer' }}><X size={14}/></button>
               </div>
             ))}
          </div>
