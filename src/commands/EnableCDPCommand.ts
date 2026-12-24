@@ -78,14 +78,15 @@ Start-Process -FilePath $CodePath -ArgumentList "\`"$WorkspacePath\`"", '--remot
             fs.writeFileSync(ps1Path, scriptContent.trim());
             
             const workspacePath = workspaceFolders[0].uri.fsPath;
-            const argsList = `'-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-NoProfile', '-File', '${ps1Path}', '-CodePath', '${execPath}', '-WorkspacePath', '${workspacePath}'`;
-            const launchCmd = `Start-Process -FilePath 'powershell.exe' -ArgumentList ${argsList} -WindowStyle Hidden`;
-            
+            // GB-W2-017: spawn powershell directly with argv; paths are
+            // parameters, never interpolated into a -Command string.
             const child = cp.spawn('powershell.exe', [
                 '-ExecutionPolicy', 'Bypass',
                 '-WindowStyle', 'Hidden',
                 '-NoProfile',
-                '-Command', launchCmd
+                '-File', ps1Path,
+                '-CodePath', execPath,
+                '-WorkspacePath', workspacePath
             ], {
                 detached: true,
                 stdio: 'ignore',
@@ -109,7 +110,9 @@ done
 `;
             fs.writeFileSync(shPath, scriptContent.trim(), { mode: 0x777 });
             const workspacePath = workspaceFolders[0].uri.fsPath;
-            const child = cp.spawn('sh', ['-c', `nohup "${shPath}" "${execPath}" "${workspacePath}" > /dev/null 2>&1 &`], {
+            // GB-W2-017: argv spawn, no sh -c interpolation; detached +
+            // ignored stdio replaces nohup/redirect.
+            const child = cp.spawn('sh', [shPath, execPath, workspacePath], {
                 detached: true,
                 stdio: 'ignore'
             });
