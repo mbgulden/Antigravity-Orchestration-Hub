@@ -14,3 +14,10 @@ out/
 .agents/artifacts/
 .agent/
 Example Repositories/
+
+# Secrets (Track 8 cleanup): never commit env files
+.env
+.env.*
+!.env.example
+!.env.test.example
+!.env.template
