@@ -1,4 +1,4 @@
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import * as os from 'os';
 
 export interface AntigravityConnectionParams {
@@ -15,17 +15,10 @@ export class ProcessScanner {
     public static async findLanguageServer(): Promise<AntigravityConnectionParams | null> {
         return new Promise((resolve) => {
             const platform = os.platform();
-            let command = '';
-
-            // Using pure OS commands to sniff the processes safely
-            if (platform === 'win32') {
-                command = 'wmic process get commandline';
-            } else {
-                command = 'ps -eo command';
-            }
-
-            // Execute the system level command to grab all running processes
-            exec(command, { maxBuffer: 1024 * 1024 * 10 }, (error, stdout) => {
+            // GB-W2-017: argv-array execFile, shell:false.
+            const file = platform === 'win32' ? 'wmic' : 'ps';
+            const args = platform === 'win32' ? ['process', 'get', 'commandline'] : ['-eo', 'command'];
+            execFile(file, args, { maxBuffer: 1024 * 1024 * 10, shell: false }, (error, stdout) => {
                 if (error || !stdout) {
                     console.error('[ProcessScanner] Failed to scan processes:', error);
                     return resolve(null);

@@ -51,8 +51,8 @@ suite('ScoutCriticOrchestrator Test Suite', () => {
         (orchestrator as any)._workspaceRoot = tempDir;
 
         // Stub the shell command internally
-        (orchestrator as any)._executeShellCommand = async (cwd: string, cmd: string) => {
-            shellCommandsList.push(cmd);
+        (orchestrator as any)._executeShellCommand = async (cwd: string, file: string, args: string[]) => {
+            shellCommandsList.push([file, ...args].join(' '));
             return '';
         };
 
